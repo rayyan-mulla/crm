@@ -1,4 +1,7 @@
 const Vendor = require('../models/Vendor');
+const PurchaseOrder = require('../models/PurchaseOrder');
+const VendorPayment = require('../models/VendorPayment');
+const User = require('../models/User');
 
 
 // LIST
@@ -18,6 +21,7 @@ exports.index = async (req, res) => {
     const total = await Vendor.countDocuments(filter);
 
     const vendors = await Vendor.find(filter)
+      .populate('createdBy', 'fullName name')
       .sort({ createdAt: -1 })
       .skip((page - 1) * limit)
       .limit(limit)
@@ -41,6 +45,61 @@ exports.index = async (req, res) => {
 };
 
 
+// VIEW DETAILS
+exports.view = async (req, res) => {
+  try {
+    const vendor = await Vendor.findById(req.params.id)
+      .populate('createdBy', 'fullName name')
+      .populate('updatedBy', 'fullName name')
+      .lean();
+
+    if (!vendor) {
+      return res.redirect('/purchasing/vendors');
+    }
+
+    // Fetch recent purchase orders for this vendor
+    const purchaseOrders = await PurchaseOrder.find({ vendor: vendor._id })
+      .populate('createdBy', 'fullName name')
+      .sort({ purchaseDate: -1, createdAt: -1 })
+      .limit(20)
+      .lean();
+
+    // Fetch recent payments for this vendor
+    const payments = await VendorPayment.find({ vendor: vendor._id })
+      .populate('purchaseOrder')
+      .populate('createdBy', 'fullName name')
+      .sort({ paymentDate: -1, createdAt: -1 })
+      .limit(20)
+      .lean();
+
+    // Calculate metrics
+    const totalPosCount = await PurchaseOrder.countDocuments({ vendor: vendor._id });
+    const allPos = await PurchaseOrder.find({ vendor: vendor._id, status: { $nin: ['DRAFT', 'CANCELLED'] } }).select('totalAmount receivedAmount').lean();
+    const totalPoValue = allPos.reduce((sum, p) => sum + Number(p.totalAmount || 0), 0);
+    const totalReceivedValue = allPos.reduce((sum, p) => sum + Number(p.receivedAmount || 0), 0);
+
+    const allPayments = await VendorPayment.find({ vendor: vendor._id }).select('amount').lean();
+    const totalPaymentsValue = allPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+
+    res.render('vendors/view', {
+      vendor,
+      purchaseOrders,
+      payments,
+      totalPosCount,
+      totalPoValue,
+      totalReceivedValue,
+      totalPaymentsValue,
+      user: req.session.user,
+      activePage: 'vendors',
+      showBack: true
+    });
+  } catch (err) {
+    console.error('vendors.view error', err);
+    res.redirect('/purchasing/vendors');
+  }
+};
+
+
 // NEW FORM
 exports.newForm = (req, res) => {
 
@@ -48,7 +107,8 @@ exports.newForm = (req, res) => {
     mode: 'create',
     vendor: {},
     user: req.session.user,
-    activePage: 'vendors'
+    activePage: 'vendors',
+    showBack: true
   });
 
 };
@@ -58,16 +118,24 @@ exports.newForm = (req, res) => {
 exports.create = async (req, res) => {
   try {
 
-    const { name, phone, email, gstin, address, isActive } = req.body;
+    const { name, contactPerson, phone, email, gstin, address, isActive } = req.body;
+    const createdBy = req.session?.user?.id || req.session?.user?._id || null;
 
-    await Vendor.create({
+    const vendorData = {
       name,
+      contactPerson: (contactPerson || '').trim(),
       phone,
       email,
       gstin,
       address,
       isActive: !!isActive
-    });
+    };
+
+    if (createdBy) {
+      vendorData.createdBy = createdBy;
+    }
+
+    await Vendor.create(vendorData);
 
     res.redirect('/purchasing/vendors');
 
@@ -90,7 +158,8 @@ exports.editForm = async (req, res) => {
       mode: 'edit',
       vendor,
       user: req.session.user,
-      activePage: 'vendors'
+      activePage: 'vendors',
+      showBack: true
     });
 
   } catch (err) {
@@ -104,22 +173,30 @@ exports.editForm = async (req, res) => {
 exports.update = async (req, res) => {
   try {
 
-    const { name, phone, email, gstin, address, isActive } = req.body;
+    const { name, contactPerson, phone, email, gstin, address, isActive } = req.body;
+    const updatedBy = req.session?.user?.id || req.session?.user?._id || null;
+
+    const updateData = {
+      name,
+      contactPerson: (contactPerson || '').trim(),
+      phone,
+      email,
+      gstin,
+      address,
+      isActive: !!isActive
+    };
+
+    if (updatedBy) {
+      updateData.updatedBy = updatedBy;
+    }
 
     await Vendor.findByIdAndUpdate(
       req.params.id,
-      {
-        name,
-        phone,
-        email,
-        gstin,
-        address,
-        isActive: !!isActive
-      },
+      updateData,
       { runValidators: true }
     );
 
-    res.redirect('/purchasing/vendors');
+    res.redirect(`/purchasing/vendors/${req.params.id}`);
 
   } catch (err) {
     console.error(err);

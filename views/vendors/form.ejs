@@ -16,16 +16,6 @@
 
   <div class="d-flex justify-content-between align-items-center mb-3">
     <h3><%= mode === 'create' ? 'Add Vendor' : 'Edit Vendor' %></h3>
-    <% if (mode === 'edit' && vendor._id) { %>
-      <div class="d-flex gap-2">
-        <a href="/purchasing/vendor-payments?vendor=<%= vendor._id %>" class="btn btn-outline-info btn-sm">
-          <i class="bi bi-receipt me-1"></i> View Payments & Bills
-        </a>
-        <a href="/purchasing/vendor-payments/new?vendor=<%= vendor._id %>" class="btn btn-outline-success btn-sm">
-          <i class="bi bi-cash-stack me-1"></i> Record Payment
-        </a>
-      </div>
-    <% } %>
   </div>
 
   <form
@@ -62,7 +52,7 @@
       <div class="row g-3">
 
         <!-- Vendor Name -->
-        <div class="col-md-3">
+        <div class="col-md-6">
           <label class="form-label">Vendor Name</label>
           <input
             name="name"
@@ -71,19 +61,18 @@
             value="<%= vendor.name || '' %>">
         </div>
 
-        <!-- Email -->
-        <div class="col-md-3">
-          <label class="form-label">Email Address</label>
+        <!-- Contact Person -->
+        <div class="col-md-6">
+          <label class="form-label">Contact Person</label>
           <input
-            type="email"
-            name="email"
+            name="contactPerson"
             class="form-control"
-            placeholder="customer@example.com"
-            value="<%= vendor.email || '' %>">
+            placeholder="e.g. John Doe"
+            value="<%= vendor.contactPerson || '' %>">
         </div>
 
         <!-- Phone -->
-        <div class="col-md-3">
+        <div class="col-md-4">
           <label class="form-label">Phone Number</label>
           <input
             name="phone"
@@ -93,8 +82,19 @@
             value="<%= vendor.phone || '' %>">
         </div>
 
+        <!-- Email -->
+        <div class="col-md-4">
+          <label class="form-label">Email Address</label>
+          <input
+            type="email"
+            name="email"
+            class="form-control"
+            placeholder="customer@example.com"
+            value="<%= vendor.email || '' %>">
+        </div>
+
         <!-- GST -->
-        <div class="col-md-3">
+        <div class="col-md-4">
           <label class="form-label">GSTIN</label>
           <input
             name="gstin"

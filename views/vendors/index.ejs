@@ -96,11 +96,10 @@
               <th>#</th>
               <th>Vendor</th>
               <th>Contact</th>
-              <th>GST</th>
-              <th>Address</th>
-              <th>Balance</th>
-              <th>Status</th>
+              <th>GSTIN</th>
+              <th>Created By</th>
               <th>Created At</th>
+              <th>Status</th>
               <th class="text-end">Actions</th>
             </tr>
           </thead>
@@ -113,7 +112,14 @@
 
               <td><%= (page-1)*limit + index + 1 %></td>
 
-              <td><%= v.name %></td>
+              <td>
+                <a href="/purchasing/vendors/<%= v._id %>" class="fw-bold text-decoration-none">
+                  <%= v.name %>
+                </a>
+                <% if (v.contactPerson) { %>
+                  <div class="small text-muted"><%= v.contactPerson %></div>
+                <% } %>
+              </td>
 
               <td>
                 <div><%= v.phone || '-' %></div>
@@ -122,33 +128,14 @@
 
               <td><%= v.gstin || '-' %></td>
 
-              <td>
-              <% if(v.address){ %>
-                <div><%= v.address.line1 || '' %></div>
+              <td><%= v.createdBy?.fullName || v.createdBy?.name || '-' %></td>
 
-                <small class="text-muted">
-                  <%= v.address.city || '' %>
-                  <%= v.address.city && v.address.state ? ',' : '' %>
-                  <%= v.address.state || '' %>
-                  <%= v.address.pincode ? ' - ' + v.address.pincode : '' %>
-                </small>
-              <% } else { %>
-                -
-              <% } %>
-              </td>
-
-              <%
-                let balanceClass = 'bg-secondary';
-                if (v.balance > 0) balanceClass = 'bg-danger';
-                else if (v.balance < 0) balanceClass = 'bg-success';
-              %>
-
-              <td>
-                <a href="/purchasing/vendor-payments?vendor=<%= v._id %>" class="text-decoration-none" title="View Payments & Bills for <%= v.name %>">
-                  <span class="badge <%= balanceClass %>">
-                    ₹<%= (v.balance || 0).toFixed(2) %>
-                  </span>
-                </a>
+              <td class="text-nowrap">
+                <%= new Date(v.createdAt).toLocaleDateString('en-IN', {
+                  day: '2-digit',
+                  month: '2-digit',
+                  year: 'numeric'
+                }) %>
               </td>
 
               <td>
@@ -157,35 +144,20 @@
                 </span>
               </td>
 
-              <td class="text-nowrap">
-                <%= new Date(v.createdAt).toLocaleDateString('en-IN',{
-                  day:'2-digit',
-                  month:'2-digit',
-                  year:'numeric'
-                }) %>
-              </td>
-
-              <td class="text-end">
+              <td class="text-end text-nowrap">
 
                 <a
-                  href="/purchasing/vendor-payments?vendor=<%= v._id %>"
+                  href="/purchasing/vendors/<%= v._id %>"
                   class="btn btn-sm btn-outline-info"
-                  title="View Payments & Bills for <%= v.name %>"
+                  title="View Vendor Details"
                 >
-                  Payments
-                </a>
-
-                <a
-                  href="/purchasing/vendor-payments/new?vendor=<%= v._id %>"
-                  class="btn btn-sm btn-outline-success"
-                  title="Record Payment for <%= v.name %>"
-                >
-                  Pay
+                  View
                 </a>
 
                 <a
                   href="/purchasing/vendors/<%= v._id %>/edit"
                   class="btn btn-sm btn-outline-primary"
+                  title="Edit Vendor"
                 >
                   Edit
                 </a>
@@ -197,6 +169,7 @@
                   data-bs-target="#deleteModal"
                   data-id="<%= v._id %>"
                   data-name="<%= v.name %>"
+                  title="Delete Vendor"
                 >
                   Delete
                 </button>

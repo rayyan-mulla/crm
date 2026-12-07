@@ -36,7 +36,17 @@ const VendorSchema = new mongoose.Schema({
     default: true
   },
 
-  balance: { type: Number, default: 0 }
+  balance: { type: Number, default: 0 },
+
+  createdBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User'
+  },
+
+  updatedBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User'
+  }
 
 }, { timestamps: true });
 
