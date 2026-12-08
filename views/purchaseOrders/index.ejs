@@ -65,13 +65,163 @@
     </a>
   </div>
 
-  <!-- FILTER BAR -->
-  <div class="sticky-actions d-flex justify-content-between align-items-center mb-3">
+  <%
+    const q = (key) => {
+      const value = Array.isArray(query[key]) ? query[key][0] : query[key];
+      return value === undefined || value === null ? '' : String(value);
+    };
+    const filterKeys = ['search', 'fromDate', 'toDate', 'vendor', 'minAmount', 'maxAmount', 'status', 'validationStatus', 'orderType', 'sort'];
+    const buildQuery = (pageNum) => {
+      const params = new URLSearchParams({ page: pageNum, limit });
+      filterKeys.forEach(k => { if (q(k)) params.set(k, q(k)); });
+      return '?' + params.toString();
+    };
+    const fromRow = total ? (page - 1) * limit + 1 : 0;
+    const toRow = Math.min(total, page * limit);
+  %>
 
-    <!-- PER PAGE -->
-    <form class="d-flex align-items-center gap-2" method="get">
+  <!-- FILTERS -->
+  <form id="filterForm" class="mb-3" method="get" action="/purchasing/purchase-orders">
+    <input type="hidden" name="limit" value="<%= limit %>">
+
+    <!-- ROW 1 -->
+    <div class="row g-2">
+
+      <!-- Search -->
+      <div class="col-12 col-md-3">
+        <input
+          name="search"
+          class="form-control form-control-sm"
+          placeholder="Search PO no. / vendor / bill no."
+          value="<%= q('search') %>">
+      </div>
+
+      <!-- From Date -->
+      <div class="col-6 col-md-2">
+        <div class="input-group input-group-sm">
+          <span class="input-group-text">From</span>
+          <input type="date" name="fromDate" class="form-control" value="<%= q('fromDate') %>">
+        </div>
+      </div>
+
+      <!-- To Date -->
+      <div class="col-6 col-md-2">
+        <div class="input-group input-group-sm">
+          <span class="input-group-text">To</span>
+          <input type="date" name="toDate" class="form-control" value="<%= q('toDate') %>">
+        </div>
+      </div>
+
+      <!-- Vendor -->
+      <div class="col-6 col-md-3">
+        <select name="vendor" class="form-select form-select-sm">
+          <option value="">All Vendors</option>
+          <% (vendors || []).forEach(v => { %>
+            <option value="<%= v._id %>" <%= q('vendor') === String(v._id) ? 'selected' : '' %>>
+              <%= v.name %><%= v.isActive === false ? ' (Inactive)' : '' %>
+            </option>
+          <% }) %>
+        </select>
+      </div>
+
+      <!-- Amount Range -->
+      <div class="col-6 col-md-2">
+        <div class="input-group input-group-sm">
+          <span class="input-group-text">₹</span>
+          <input type="number" step="0.01" min="0" name="minAmount" class="form-control" placeholder="Min" value="<%= q('minAmount') %>">
+          <input type="number" step="0.01" min="0" name="maxAmount" class="form-control" placeholder="Max" value="<%= q('maxAmount') %>">
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ROW 2 -->
+    <div class="row g-2 mt-1">
+
+      <!-- Status -->
+      <div class="col-6 col-md-2">
+        <select name="status" class="form-select form-select-sm">
+          <option value="">Status</option>
+          <% filterOptions.statuses.forEach(s => { %>
+            <option value="<%= s %>" <%= q('status') === s ? 'selected' : '' %>><%= s.replace(/_/g, ' ') %></option>
+          <% }) %>
+        </select>
+      </div>
+
+      <!-- Validation -->
+      <div class="col-6 col-md-2">
+        <select name="validationStatus" class="form-select form-select-sm">
+          <option value="">Validation</option>
+          <% Object.entries(filterOptions.validationStatuses).forEach(([value, label]) => { %>
+            <option value="<%= value %>" <%= q('validationStatus') === value ? 'selected' : '' %>><%= label %></option>
+          <% }) %>
+        </select>
+      </div>
+
+      <!-- Order Type -->
+      <div class="col-6 col-md-2">
+        <select name="orderType" class="form-select form-select-sm">
+          <option value="">Order Type</option>
+          <% Object.entries(filterOptions.orderTypes).forEach(([value, label]) => { %>
+            <option value="<%= value %>" <%= q('orderType') === value ? 'selected' : '' %>><%= label %></option>
+          <% }) %>
+        </select>
+      </div>
+
+      <!-- Sort -->
+      <div class="col-6 col-md-2">
+        <select name="sort" class="form-select form-select-sm">
+          <% Object.entries(filterOptions.sortOptions).forEach(([value, label]) => { %>
+            <option value="<%= value %>" <%= (q('sort') || 'newest') === value ? 'selected' : '' %>><%= label %></option>
+          <% }) %>
+        </select>
+      </div>
+
+      <!-- Buttons -->
+      <div class="col-12 col-md-4">
+        <div class="d-flex gap-2">
+          <button type="submit" class="btn btn-sm btn-primary flex-grow-1">
+            Filter
+          </button>
+          <button
+            type="submit"
+            class="btn btn-sm btn-danger flex-grow-1"
+            formaction="/purchasing/purchase-orders/export/pdf"
+            formmethod="get"
+            title="Download filtered list as PDF">
+            PDF
+          </button>
+
+          <button
+            type="submit"
+            class="btn btn-sm btn-success flex-grow-1"
+            formaction="/purchasing/purchase-orders/export/excel"
+            formmethod="get"
+            title="Download filtered list as Excel">
+            Excel
+          </button>
+
+          <button
+            type="submit"
+            class="btn btn-sm btn-secondary flex-grow-1"
+            formaction="/purchasing/purchase-orders/export/csv"
+            formmethod="get"
+            title="Download filtered list as CSV">
+            CSV
+          </button>
+        </div>
+      </div>
+
+    </div>
+  </form>
+
+  <!-- PER PAGE + RESULT COUNT -->
+  <div class="sticky-actions d-flex justify-content-between align-items-center mb-2">
+    <form class="d-flex align-items-center gap-2 mb-0" method="get" action="/purchasing/purchase-orders">
       <span class="small">Per page</span>
-      <input type="hidden" name="search" value="<%= query.search || '' %>">
+      <% filterKeys.forEach(k => { if (q(k)) { %>
+        <input type="hidden" name="<%= k %>" value="<%= q(k) %>">
+      <% } }) %>
       <input type="hidden" name="page" value="1">
       <select name="limit" class="form-select form-select-sm" style="width:auto;min-width:80px" onchange="this.form.submit()">
         <option value="10" <%= +limit === 10 ? 'selected' : '' %>>10</option>
@@ -81,13 +231,9 @@
       </select>
     </form>
 
-    <!-- SEARCH -->
-    <form method="get" class="d-flex gap-2">
-      <input name="search" class="form-control form-control-sm" placeholder="Search purchase order..." value="<%= query.search || '' %>" style="width:220px">
-      <input type="hidden" name="limit" value="<%= limit %>">
-      <button class="btn btn-sm btn-primary">Search</button>
-    </form>
-
+    <div class="small text-muted">
+      Showing <strong><%= fromRow %>–<%= toRow %></strong> of <strong><%= total %></strong> purchase order(s)
+    </div>
   </div>
 
   <div class="card shadow-sm">
@@ -235,16 +381,6 @@
         <div class="sticky-pagination mt-2">
           <nav>
             <ul class="pagination justify-content-center flex-nowrap">
-              <%
-                function buildQuery(pageNum) {
-                  let qs = `?page=${pageNum}&limit=${limit}`;
-                  if (query.search) {
-                    qs += `&search=${encodeURIComponent(query.search)}`;
-                  }
-                  return qs;
-                }
-              %>
-
               <!-- PREVIOUS -->
               <li class="page-item <%= page === 1 ? 'disabled' : '' %>">
                 <a class="page-link" href="<%= buildQuery(Math.max(1, page - 1)) %>">&laquo;</a>
@@ -300,14 +436,14 @@
 
               <!-- NEXT -->
               <li class="page-item <%= page === totalPages ? 'disabled' : '' %>">
-                <a class="page-link" href="<%= buildQuery(totalPages) %>">&raquo;</a>
+                <a class="page-link" href="<%= buildQuery(Math.min(totalPages, page + 1)) %>">&raquo;</a>
               </li>
             </ul>
           </nav>
         </div>
 
       <% } else { %>
-        <p class="text-muted text-center mb-0">No purchase orders found.</p>
+        <p class="text-muted text-center mb-0 py-3">No purchase orders found<%= filterKeys.some(k => q(k) && k !== 'sort') ? ' for the selected filters' : '' %>.</p>
       <% } %>
 
     </div>

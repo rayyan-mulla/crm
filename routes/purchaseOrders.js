@@ -6,6 +6,7 @@ const { isAdmin } = require('../middlewares/auth');
 router.use(isAdmin);
 
 router.get('/', purchaseOrderController.index);
+router.get('/export/:format', purchaseOrderController.exportList);
 
 router.get('/new', purchaseOrderController.newForm);
 

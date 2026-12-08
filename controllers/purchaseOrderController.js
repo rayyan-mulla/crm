@@ -6,6 +6,7 @@ const SparePartCategory = require('../models/SparePartCategory');
 const mongoose = require('mongoose');
 const imageToBase64 = require('../utils/imageToBase64');
 const pdfGenerator = require('../utils/pdfGenerator');
+const { istDateParts, formatExportDate, formatMoney, writeExcel, writeCsv, writePdf } = require('../utils/tableExport');
 
 const roundTo = (value, decimals = 6) => {
   const factor = 10 ** decimals;
@@ -87,23 +88,201 @@ async function generatePoNumber() {
   return `${prefix}${String(nextSeq).padStart(3, '0')}`;
 }
 
+const PO_STATUSES = ['DRAFT', 'ORDERED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CLOSED', 'SHORT_CLOSED', 'CANCELLED'];
+const PO_VALIDATION_STATUSES = {
+  NOT_VALIDATED: 'Not Validated',
+  PARTIALLY_VALIDATED: 'Partially Validated',
+  FULLY_VALIDATED: 'Fully Validated'
+};
+const PO_ORDER_TYPES = {
+  material: 'Materials only',
+  service: 'Services only',
+  mixed: 'Materials + Services'
+};
+const PO_SORT_OPTIONS = {
+  newest: { label: 'Newest first', sort: { createdAt: -1 } },
+  oldest: { label: 'Oldest first', sort: { createdAt: 1 } },
+  date_desc: { label: 'PO date: latest', sort: { purchaseDate: -1, createdAt: -1 } },
+  date_asc: { label: 'PO date: earliest', sort: { purchaseDate: 1, createdAt: 1 } },
+  amount_desc: { label: 'Amount: high to low', sort: { totalAmount: -1, createdAt: -1 } },
+  amount_asc: { label: 'Amount: low to high', sort: { totalAmount: 1, createdAt: -1 } }
+};
+
+const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// Day boundaries in IST, matching how dates are displayed
+function parseIstDate(value, endOfDay = false) {
+  const str = String(value || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(str)) return null;
+  const date = new Date(`${str}T${endOfDay ? '23:59:59.999' : '00:00:00.000'}+05:30`);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function parseAmount(value) {
+  const str = String(value ?? '').trim();
+  if (str === '') return null;
+  const num = Number(str);
+  return Number.isFinite(num) ? num : null;
+}
+
+async function buildPurchaseOrderQuery(query = {}) {
+  const pick = (key) => String((Array.isArray(query[key]) ? query[key][0] : query[key]) || '').trim();
+  const conditions = [];
+  const filterLines = [];
+
+  const search = pick('search');
+  if (search) {
+    const regex = new RegExp(escapeRegex(search), 'i');
+    const vendorIds = await Vendor.find({ name: regex }).distinct('_id');
+    conditions.push({
+      $or: [
+        { purchaseNumber: regex },
+        { billNumber: regex },
+        { 'receiptHistory.billNumber': regex },
+        { vendor: { $in: vendorIds } }
+      ]
+    });
+    filterLines.push(`Search: "${search}"`);
+  }
+
+  const vendor = pick('vendor');
+  if (mongoose.isValidObjectId(vendor)) {
+    conditions.push({ vendor: new mongoose.Types.ObjectId(vendor) });
+    const vendorDoc = await Vendor.findById(vendor).select('name').lean();
+    filterLines.push(`Vendor: ${vendorDoc?.name || 'Unknown'}`);
+  }
+
+  const from = parseIstDate(pick('fromDate'));
+  const to = parseIstDate(pick('toDate'), true);
+  if (from || to) {
+    const range = {};
+    if (from) range.$gte = from;
+    if (to) range.$lte = to;
+    conditions.push({ purchaseDate: range });
+    if (from) filterLines.push(`From: ${formatExportDate(from)}`);
+    if (to) filterLines.push(`To: ${formatExportDate(to)}`);
+  }
+
+  const minAmount = parseAmount(pick('minAmount'));
+  const maxAmount = parseAmount(pick('maxAmount'));
+  if (minAmount !== null || maxAmount !== null) {
+    const range = {};
+    if (minAmount !== null) range.$gte = minAmount;
+    if (maxAmount !== null) range.$lte = maxAmount;
+    conditions.push({ totalAmount: range });
+    if (minAmount !== null) filterLines.push(`Min Amount: ${formatMoney(minAmount)}`);
+    if (maxAmount !== null) filterLines.push(`Max Amount: ${formatMoney(maxAmount)}`);
+  }
+
+  const status = pick('status');
+  if (PO_STATUSES.includes(status)) {
+    conditions.push({ status });
+    filterLines.push(`Status: ${status.replace(/_/g, ' ')}`);
+  }
+
+  const validationStatus = pick('validationStatus');
+  if (PO_VALIDATION_STATUSES[validationStatus]) {
+    // Older records may not have validationStatus set at all
+    conditions.push(validationStatus === 'NOT_VALIDATED'
+      ? { validationStatus: { $in: ['NOT_VALIDATED', null] } }
+      : { validationStatus });
+    filterLines.push(`Validation: ${PO_VALIDATION_STATUSES[validationStatus]}`);
+  }
+
+  const orderType = pick('orderType');
+  if (orderType === 'material') {
+    conditions.push({ 'items.0': { $exists: true } }, { 'items.itemType': { $ne: 'service' } });
+  } else if (orderType === 'service') {
+    conditions.push({ 'items.0': { $exists: true } }, { items: { $not: { $elemMatch: { itemType: { $ne: 'service' } } } } });
+  } else if (orderType === 'mixed') {
+    conditions.push({ 'items.itemType': 'service' }, { items: { $elemMatch: { itemType: { $ne: 'service' } } } });
+  }
+  if (PO_ORDER_TYPES[orderType]) filterLines.push(`Order Type: ${PO_ORDER_TYPES[orderType]}`);
+
+  const sortKey = PO_SORT_OPTIONS[pick('sort')] ? pick('sort') : 'newest';
+
+  return {
+    filter: conditions.length ? { $and: conditions } : {},
+    sort: PO_SORT_OPTIONS[sortKey].sort,
+    filterLines
+  };
+}
+
+function poOrderType(purchase) {
+  const items = purchase.items || [];
+  const hasService = items.some(i => i.itemType === 'service');
+  const hasMaterial = items.some(i => i.itemType !== 'service');
+  if (hasService && hasMaterial) return 'Materials + Services';
+  return hasService ? 'Services only' : 'Materials only';
+}
+
+const PO_EXPORT_COLUMNS = [
+  { header: '#', width: 5, type: 'index' },
+  { header: 'PO Number', width: 17, value: p => p.purchaseNumber || '' },
+  { header: 'PO Date', width: 12, type: 'date', value: p => p.purchaseDate },
+  { header: 'Vendor', width: 26, value: p => p.vendor?.name || '' },
+  { header: 'Order Type', width: 18, value: p => poOrderType(p) },
+  { header: 'Items', width: 7, value: p => (p.items || []).length },
+  { header: 'Status', width: 16, value: p => (p.status || '').replace(/_/g, ' ') },
+  { header: 'Validation', width: 18, value: p => PO_VALIDATION_STATUSES[p.validationStatus || 'NOT_VALIDATED'] || '' },
+  {
+    header: 'Bill / Invoice No(s).',
+    width: 24,
+    value: p => [...new Set([...(p.receiptHistory || []).map(r => r.billNumber), p.billNumber].filter(Boolean))].join(', ')
+  },
+  { header: 'Created By', width: 16, value: p => p.createdBy?.fullName || '' },
+  { header: 'Total (INR)', width: 15, type: 'number', total: true, value: p => p.totalAmount },
+  { header: 'Received (INR)', width: 15, type: 'number', total: true, value: p => p.receivedAmount }
+];
+
+// EXPORT LIST (all rows matching the active filters)
+exports.exportList = async (req, res) => {
+  const format = String(req.params.format || '').toLowerCase();
+  if (!['excel', 'csv', 'pdf'].includes(format)) {
+    return res.status(400).send('Unsupported export format');
+  }
+
+  try {
+    const { filter, sort, filterLines } = await buildPurchaseOrderQuery(req.query);
+
+    const rows = await PurchaseOrder.find(filter)
+      .populate('vendor', 'name')
+      .populate('createdBy', 'fullName')
+      .sort(sort)
+      .lean();
+
+    const today = istDateParts(new Date());
+    const fileBase = `purchase-orders-${today.year}-${today.month}-${today.day}`;
+    const args = { title: 'Purchase Orders', sheetName: 'Purchase Orders', columns: PO_EXPORT_COLUMNS, rows, filterLines };
+
+    if (format === 'excel') return await writeExcel(res, { ...args, fileName: `${fileBase}.xlsx` });
+    if (format === 'csv') return writeCsv(res, { ...args, fileName: `${fileBase}.csv` });
+    return writePdf(res, { ...args, fileName: `${fileBase}.pdf` });
+  } catch (err) {
+    console.error('purchaseOrder.exportList error', err);
+    if (!res.headersSent) res.status(500).send('Failed to export purchase orders');
+  }
+};
+
 // LIST (with pagination like other modules)
 exports.index = async (req, res) => {
 
   try {
 
-    let page = parseInt(req.query.page) || 1;
-    let limit = parseInt(req.query.limit) || 10;
-    const search = (req.query.search || '').trim();
+    let page = Math.max(1, parseInt(req.query.page) || 1);
+    let limit = Math.min(100, Math.max(1, parseInt(req.query.limit) || 10));
 
-    const filter = {};
+    const { filter, sort } = await buildPurchaseOrderQuery(req.query);
 
-    const total = await PurchaseOrder.countDocuments(filter);
+    const [total, vendors] = await Promise.all([
+      PurchaseOrder.countDocuments(filter),
+      Vendor.find({}).select('name isActive').sort({ name: 1 }).lean()
+    ]);
 
     const purchases = await PurchaseOrder.find(filter)
       .populate('vendor')
       .populate('createdBy', 'fullName')
-      .sort({ createdAt: -1 })
+      .sort(sort)
       .skip((page - 1) * limit)
       .limit(limit)
       .lean();
@@ -114,6 +293,13 @@ exports.index = async (req, res) => {
       limit,
       total,
       totalPages: Math.ceil(total / limit),
+      vendors,
+      filterOptions: {
+        statuses: PO_STATUSES,
+        validationStatuses: PO_VALIDATION_STATUSES,
+        orderTypes: PO_ORDER_TYPES,
+        sortOptions: Object.fromEntries(Object.entries(PO_SORT_OPTIONS).map(([k, v]) => [k, v.label]))
+      },
       query: req.query,
       user: req.session.user,
       activePage: 'purchaseOrders'
