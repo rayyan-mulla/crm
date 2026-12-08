@@ -24,6 +24,15 @@
       background: #fff;
       padding: .5rem 0;
     }
+
+    .row-select-col {
+      width: 32px;
+    }
+
+    #bulkPayRows input[type="number"] {
+      max-width: 140px;
+      margin-left: auto;
+    }
   </style>
 </head>
 
@@ -44,6 +53,21 @@
       year: 'numeric'
     });
   };
+
+  const money = (value) => Number(value || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  const q = (key) => {
+    const value = Array.isArray(query[key]) ? query[key][0] : query[key];
+    return value === undefined || value === null ? '' : String(value);
+  };
+
+  // Common filters are carried across tabs; tab-specific filters reset on tab switch
+  const commonFilterKeys = ['vendor', 'search', 'fromDate', 'toDate', 'minAmount', 'maxAmount'];
+  const tabUrl = (tab) => {
+    const params = new URLSearchParams({ tab });
+    commonFilterKeys.forEach(k => { if (q(k)) params.set(k, q(k)); });
+    return '?' + params.toString();
+  };
 %>
 
 <div class="container py-5">
@@ -57,17 +81,13 @@
   </div>
 
   <!-- SUMMARY CARDS -->
-  <%
-    const totalBilled = bills.reduce((s, b) => s + Number(b.billAmount || 0), 0);
-  %>
-
   <div class="row g-3 mb-4">
     <div class="col-md-4">
       <div class="card shadow-sm h-100">
         <div class="card-body">
           <div class="text-muted small">Total Billed</div>
           <div class="fs-4 fw-bold text-dark mt-1">
-            ₹<%= totalBilled.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) %>
+            ₹<%= money(summary.totalBilled) %>
           </div>
           <div class="text-muted small mt-1"><%= bills.length %> bill(s) recorded</div>
         </div>
@@ -79,7 +99,7 @@
         <div class="card-body">
           <div class="text-muted small">Total Payments</div>
           <div class="fs-4 fw-bold text-success mt-1">
-            ₹<%= totalPaymentsAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) %>
+            ₹<%= money(totalPaymentsAmount) %>
           </div>
           <div class="text-muted small mt-1"><%= paymentsCount || 0 %> payment(s) made</div>
         </div>
@@ -91,69 +111,218 @@
         <div class="card-body">
           <div class="text-muted small"><%= currentVendor ? currentVendor.name + ' Balance' : 'Outstanding Balance' %></div>
           <div class="fs-4 fw-bold <%= vendorBalance > 0 ? 'text-danger' : (vendorBalance < 0 ? 'text-success' : 'text-secondary') %> mt-1">
-            ₹<%= vendorBalance.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) %>
+            ₹<%= money(vendorBalance) %>
           </div>
-          <div class="text-muted small mt-1"><%= bills.filter(b => b.pendingAmount > 0).length %> bill(s) pending</div>
+          <div class="text-muted small mt-1"><%= summary.pendingBillsCount %> bill(s) pending</div>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- FILTER BAR -->
-  <div class="sticky-actions d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-    <!-- Vendor Filter -->
-    <form method="get" class="d-flex align-items-center gap-2">
-      <input type="hidden" name="tab" value="<%= activeTab %>">
-      <span class="small text-muted">Vendor:</span>
-      <select name="vendor" class="form-select form-select-sm" style="width: auto; min-width: 220px;" onchange="this.form.submit()">
-        <option value="">All Vendors</option>
-        <% vendors.forEach(v => { %>
-          <option value="<%= v._id %>" <%= String(selectedVendor) === String(v._id) ? 'selected' : '' %>>
-            <%= v.name %> (₹<%= (v.balance || 0).toFixed(2) %>)
-          </option>
-        <% }) %>
-      </select>
-      <% if (selectedVendor) { %>
-        <a href="/purchasing/vendor-payments?tab=<%= activeTab %>" class="btn btn-sm btn-outline-secondary" title="Clear filter">
-          <i class="bi bi-x-lg"></i>
-        </a>
-      <% } %>
-    </form>
+  <!-- FILTERS -->
+  <form id="filterForm" class="mb-3" method="get" action="/purchasing/vendor-payments">
+    <input type="hidden" name="tab" value="<%= activeTab %>">
 
-    <!-- Search -->
-    <form method="get" class="d-flex gap-2">
-      <input type="hidden" name="tab" value="<%= activeTab %>">
-      <% if (selectedVendor) { %>
-        <input type="hidden" name="vendor" value="<%= selectedVendor %>">
+    <!-- ROW 1 -->
+    <div class="row g-2">
+
+      <!-- Search -->
+      <div class="col-12 col-md-3">
+        <input
+          name="search"
+          class="form-control form-control-sm"
+          placeholder="<%= activeTab === 'payments' ? 'Search payment / bill / PO / ref' : 'Search bill / PO / vendor' %>"
+          value="<%= q('search') %>">
+      </div>
+
+      <!-- From Date -->
+      <div class="col-6 col-md-2">
+        <div class="input-group input-group-sm">
+          <span class="input-group-text">From</span>
+          <input type="date" name="fromDate" class="form-control" value="<%= q('fromDate') %>">
+        </div>
+      </div>
+
+      <!-- To Date -->
+      <div class="col-6 col-md-2">
+        <div class="input-group input-group-sm">
+          <span class="input-group-text">To</span>
+          <input type="date" name="toDate" class="form-control" value="<%= q('toDate') %>">
+        </div>
+      </div>
+
+      <!-- Vendor -->
+      <div class="col-6 col-md-3">
+        <select name="vendor" class="form-select form-select-sm" onchange="this.form.submit()">
+          <option value="">All Vendors</option>
+          <% vendors.forEach(v => { %>
+            <option value="<%= v._id %>" <%= String(selectedVendor) === String(v._id) ? 'selected' : '' %>>
+              <%= v.name %> (₹<%= (v.balance || 0).toFixed(2) %>)
+            </option>
+          <% }) %>
+        </select>
+      </div>
+
+      <!-- Amount Range -->
+      <div class="col-6 col-md-2">
+        <div class="input-group input-group-sm">
+          <span class="input-group-text">₹</span>
+          <input type="number" step="0.01" min="0" name="minAmount" class="form-control" placeholder="Min" value="<%= q('minAmount') %>">
+          <input type="number" step="0.01" min="0" name="maxAmount" class="form-control" placeholder="Max" value="<%= q('maxAmount') %>">
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ROW 2 -->
+    <div class="row g-2 mt-1">
+
+      <% if (activeTab === 'bills') { %>
+        <!-- Bill Status -->
+        <div class="col-4 col-md-3">
+          <select name="billStatus" class="form-select form-select-sm">
+            <option value="">Status</option>
+            <% Object.entries(filterOptions.billStatuses).forEach(([value, label]) => { %>
+              <option value="<%= value %>" <%= filters.billStatus === value ? 'selected' : '' %>><%= label %></option>
+            <% }) %>
+          </select>
+        </div>
+
+        <!-- Bill Type -->
+        <div class="col-4 col-md-3">
+          <select name="billType" class="form-select form-select-sm">
+            <option value="">Bill Type</option>
+            <% filterOptions.billTypes.forEach(type => { %>
+              <option value="<%= type %>" <%= filters.billType === type ? 'selected' : '' %>><%= type %></option>
+            <% }) %>
+          </select>
+        </div>
+      <% } else if (activeTab === 'payments') { %>
+        <!-- Payment Method -->
+        <div class="col-4 col-md-3">
+          <select name="paymentMethod" class="form-select form-select-sm">
+            <option value="">Payment Method</option>
+            <% Object.entries(filterOptions.paymentMethods).forEach(([value, label]) => { %>
+              <option value="<%= value %>" <%= filters.paymentMethod === value ? 'selected' : '' %>><%= label %></option>
+            <% }) %>
+          </select>
+        </div>
+
+        <!-- Linked To -->
+        <div class="col-4 col-md-3">
+          <select name="linkType" class="form-select form-select-sm">
+            <option value="">Bill & On Account</option>
+            <% Object.entries(filterOptions.linkTypes).forEach(([value, label]) => { %>
+              <option value="<%= value %>" <%= filters.linkType === value ? 'selected' : '' %>><%= label %></option>
+            <% }) %>
+          </select>
+        </div>
+      <% } else { %>
+        <!-- Entry Type -->
+        <div class="col-12 col-md-3">
+          <select name="entryType" class="form-select form-select-sm">
+            <option value="">All Entries</option>
+            <% Object.entries(filterOptions.entryTypes).forEach(([value, label]) => { %>
+              <option value="<%= value %>" <%= filters.entryType === value ? 'selected' : '' %>><%= label %></option>
+            <% }) %>
+          </select>
+        </div>
       <% } %>
-      <input name="search" class="form-control form-control-sm" placeholder="Search bill / PO / ref..." value="<%= query.search || '' %>" style="width: 220px;">
-      <button class="btn btn-sm btn-primary">Search</button>
-    </form>
-  </div>
+
+      <% if (activeTab !== 'ledger') { %>
+        <!-- Sort -->
+        <div class="col-4 col-md-2">
+          <select name="sort" class="form-select form-select-sm">
+            <% Object.entries(filterOptions.sortOptions).forEach(([value, label]) => { %>
+              <% if (value === 'due_desc' && activeTab !== 'bills') return; %>
+              <option value="<%= value %>" <%= filters.sort === value ? 'selected' : '' %>><%= label %></option>
+            <% }) %>
+          </select>
+        </div>
+      <% } %>
+
+      <!-- Buttons -->
+      <div class="col-12 col-md-4 <%= activeTab === 'ledger' ? 'offset-md-5' : '' %>">
+        <div class="d-flex gap-2">
+          <button type="submit" class="btn btn-sm btn-primary flex-grow-1">
+            Filter
+          </button>
+
+          <button
+            type="submit"
+            class="btn btn-sm btn-danger flex-grow-1"
+            formaction="/purchasing/vendor-payments/export/pdf"
+            formmethod="get"
+            title="Download current tab as PDF">
+            PDF
+          </button>
+
+          <button
+            type="submit"
+            class="btn btn-sm btn-success flex-grow-1"
+            formaction="/purchasing/vendor-payments/export/excel"
+            formmethod="get"
+            title="Download current tab as Excel">
+            Excel
+          </button>
+
+          <button
+            type="submit"
+            class="btn btn-sm btn-secondary flex-grow-1"
+            formaction="/purchasing/vendor-payments/export/csv"
+            formmethod="get"
+            title="Download current tab as CSV">
+            CSV
+          </button>
+        </div>
+      </div>
+
+    </div>
+  </form>
 
   <!-- TABS -->
   <ul class="nav nav-tabs mb-3">
     <li class="nav-item">
-      <a class="nav-link <%= activeTab === 'bills' ? 'active fw-semibold' : '' %>" href="?tab=bills<%= selectedVendor ? '&vendor=' + selectedVendor : '' %>">
+      <a class="nav-link <%= activeTab === 'bills' ? 'active fw-semibold' : '' %>" href="<%= tabUrl('bills') %>">
         Payable Bills
-        <span class="badge <%= bills.filter(b => b.pendingAmount > 0).length ? 'bg-danger' : 'bg-secondary' %> ms-1">
+        <span class="badge <%= summary.pendingBillsCount ? 'bg-danger' : 'bg-secondary' %> ms-1">
           <%= bills.length %>
         </span>
       </a>
     </li>
     <li class="nav-item">
-      <a class="nav-link <%= activeTab === 'payments' ? 'active fw-semibold' : '' %>" href="?tab=payments<%= selectedVendor ? '&vendor=' + selectedVendor : '' %>">
+      <a class="nav-link <%= activeTab === 'payments' ? 'active fw-semibold' : '' %>" href="<%= tabUrl('payments') %>">
         Payments
         <span class="badge bg-secondary ms-1"><%= paymentsCount || 0 %></span>
       </a>
     </li>
     <li class="nav-item">
-      <a class="nav-link <%= activeTab === 'ledger' ? 'active fw-semibold' : '' %>" href="?tab=ledger<%= selectedVendor ? '&vendor=' + selectedVendor : '' %>">
+      <a class="nav-link <%= activeTab === 'ledger' ? 'active fw-semibold' : '' %>" href="<%= tabUrl('ledger') %>">
         Ledger History
         <span class="badge bg-secondary ms-1"><%= ledger.length %></span>
       </a>
     </li>
   </ul>
+
+  <!-- BULK ACTIONS BAR -->
+  <% if ((activeTab === 'bills' && bills.length) || (activeTab === 'payments' && payments.length)) { %>
+    <div class="sticky-actions d-flex flex-wrap align-items-center justify-content-end gap-2 mb-2">
+      <div class="small text-muted">
+        Selected: <strong id="selectedCount">0</strong>
+        <span class="mx-1">·</span>
+        <%= activeTab === 'bills' ? 'Balance due' : 'Total' %>: <strong id="selectedTotal">₹0.00</strong>
+      </div>
+      <% if (activeTab === 'bills') { %>
+        <button type="button" class="btn btn-outline-success btn-sm" id="openBulkPayBtn" data-bs-toggle="modal" data-bs-target="#bulkPayModal" disabled>
+          <i class="bi bi-cash-stack me-1"></i>Pay Selected
+        </button>
+      <% } else { %>
+        <button type="button" class="btn btn-outline-danger btn-sm" id="openBulkDeleteBtn" data-bs-toggle="modal" data-bs-target="#bulkDeleteModal" disabled>
+          <i class="bi bi-trash me-1"></i>Delete Selected
+        </button>
+      <% } %>
+    </div>
+  <% } %>
 
   <!-- TAB CONTENT -->
   <% if (activeTab === 'bills') { %>
@@ -167,6 +336,9 @@
             <table class="table table-sm table-hover align-middle">
               <thead class="table-light">
                 <tr>
+                  <th class="row-select-col">
+                    <input class="form-check-input" type="checkbox" id="selectAll" title="Select all pending bills">
+                  </th>
                   <th>#</th>
                   <th>Bill / Inv No.</th>
                   <th>PO Number</th>
@@ -183,6 +355,19 @@
               <tbody>
                 <% bills.forEach((b, idx) => { %>
                   <tr>
+                    <td>
+                      <input
+                        class="form-check-input row-checkbox"
+                        type="checkbox"
+                        value="<%= b.billKey %>"
+                        data-vendor-id="<%= b.vendorId %>"
+                        data-vendor-name="<%= b.vendorName %>"
+                        data-bill-number="<%= b.billNumber %>"
+                        data-po-number="<%= b.poNumber %>"
+                        data-amount="<%= Number(b.pendingAmount).toFixed(2) %>"
+                        <%= b.pendingAmount > 0 ? '' : 'disabled' %>
+                        title="<%= b.pendingAmount > 0 ? 'Select to pay' : 'Bill fully paid' %>">
+                    </td>
                     <td><%= idx + 1 %></td>
                     <td>
                       <strong><%= b.billNumber %></strong>
@@ -213,7 +398,7 @@
                         <%= b.status === 'PAID' ? 'Paid' : (b.status === 'PARTIAL' ? 'Partial' : 'Unpaid') %>
                       </span>
                     </td>
-                    <td class="text-end">
+                    <td class="text-end text-nowrap">
                       <% if (b.pendingAmount > 0) { %>
                         <a href="/purchasing/vendor-payments/new?vendor=<%= b.vendorId %>&po=<%= b.purchaseOrderId %>&receipt=<%= b.receiptIndex %>&bill=<%= encodeURIComponent(b.billNumber) %>" class="btn btn-sm btn-outline-success">
                           Pay Bill
@@ -243,6 +428,9 @@
             <table class="table table-sm table-hover align-middle">
               <thead class="table-light">
                 <tr>
+                  <th class="row-select-col">
+                    <input class="form-check-input" type="checkbox" id="selectAll" title="Select all payments">
+                  </th>
                   <th>#</th>
                   <th>Payment No.</th>
                   <th>Date</th>
@@ -257,6 +445,13 @@
               <tbody>
                 <% payments.forEach((p, idx) => { %>
                   <tr>
+                    <td>
+                      <input
+                        class="form-check-input row-checkbox"
+                        type="checkbox"
+                        value="<%= p._id %>"
+                        data-amount="<%= Number(p.amount || 0).toFixed(2) %>">
+                    </td>
                     <td><%= idx + 1 %></td>
                     <td>
                       <strong><%= p.paymentNumber || '-' %></strong>
@@ -282,7 +477,7 @@
                     <td class="text-end fw-bold text-success">
                       ₹<%= Number(p.amount).toFixed(2) %>
                     </td>
-                    <td class="text-end">
+                    <td class="text-end text-nowrap">
                       <a href="/purchasing/vendor-payments/<%= p._id %>" class="btn btn-sm btn-outline-info">View</a>
                       <a href="/purchasing/vendor-payments/<%= p._id %>/edit" class="btn btn-sm btn-outline-primary">Edit</a>
                       <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#deleteModal" data-id="<%= p._id %>" data-name="<%= p.paymentNumber || p.reference || 'Payment' %>">
@@ -350,7 +545,7 @@
                     <td class="text-end fw-bold <%= l.balance > 0 ? 'text-danger' : (l.balance < 0 ? 'text-success' : 'text-secondary') %>">
                       ₹<%= Number(l.balance).toFixed(2) %>
                     </td>
-                    <td class="text-end">
+                    <td class="text-end text-nowrap">
                       <% if (l.source === 'payment') { %>
                         <a href="/purchasing/vendor-payments/<%= l.id %>" class="btn btn-sm btn-outline-info">View</a>
                         <a href="/purchasing/vendor-payments/<%= l.id %>/edit" class="btn btn-sm btn-outline-primary">Edit</a>
@@ -400,6 +595,107 @@
   </div>
 </div>
 
+<!-- BULK PAY MODAL -->
+<div class="modal fade" id="bulkPayModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <form id="bulkPayForm" novalidate>
+        <div class="modal-header">
+          <h5 class="modal-title">Pay Selected Bills</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+
+        <div class="modal-body">
+          <div id="bulkPayError" class="alert alert-danger small d-none"></div>
+          <div id="bulkPayVendorNote" class="alert alert-info small py-2 d-none"></div>
+
+          <div class="table-responsive">
+            <table class="table table-sm align-middle mb-3">
+              <thead class="table-light">
+                <tr>
+                  <th>Bill / Inv No.</th>
+                  <th>Vendor</th>
+                  <th>PO Number</th>
+                  <th class="text-end">Balance Due</th>
+                  <th class="text-end">Amount to Pay</th>
+                </tr>
+              </thead>
+              <tbody id="bulkPayRows"></tbody>
+              <tfoot>
+                <tr class="fw-bold">
+                  <td colspan="3">Total</td>
+                  <td class="text-end" id="bulkPayDueTotal">₹0.00</td>
+                  <td class="text-end" id="bulkPayTotal">₹0.00</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+
+          <div class="row g-3">
+            <div class="col-md-4">
+              <label class="form-label">Payment Date</label>
+              <input type="date" name="paymentDate" id="bulkPayDate" class="form-control" required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Payment Method</label>
+              <select name="paymentMethod" class="form-select">
+                <option value="bank">Bank Transfer / NEFT / RTGS</option>
+                <option value="upi">UPI</option>
+                <option value="cheque">Cheque</option>
+                <option value="cash">Cash</option>
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Reference / UTR</label>
+              <input type="text" name="reference" class="form-control" placeholder="e.g. UTR12345678">
+            </div>
+            <div class="col-12">
+              <label class="form-label">Notes</label>
+              <textarea name="notes" class="form-control" rows="2" placeholder="Optional notes applied to every payment"></textarea>
+            </div>
+          </div>
+
+          <small class="text-muted d-block mt-2">
+            A separate payment entry is created for each bill using the same date, method, reference and notes.
+          </small>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-success" id="bulkPaySubmit">Record Payments</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- BULK DELETE MODAL -->
+<div class="modal fade" id="bulkDeleteModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <form id="bulkDeleteForm">
+        <div class="modal-header">
+          <h5 class="modal-title">Delete Selected Payments</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <p class="mb-2">
+            Are you sure you want to delete <strong id="bulkDeleteCount">0</strong> selected payment(s)
+            totalling <strong id="bulkDeleteTotal">₹0.00</strong>?
+          </p>
+          <p class="text-danger small mb-0">
+            Vendor balances will be adjusted. This action cannot be undone.
+          </p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-danger" id="bulkDeleteSubmit">Delete</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
 <script>
   const deleteModal = document.getElementById('deleteModal');
   const deleteForm = document.getElementById('deleteForm');
@@ -418,6 +714,292 @@
 </script>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+  (function () {
+    const FLASH_KEY = 'vendorPaymentsFlash';
+    const formatMoney = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+
+    function showToast(title, message, variant = 'success') {
+      let container = document.getElementById('toastContainer');
+      if (!container) {
+        container = document.createElement('div');
+        container.id = 'toastContainer';
+        container.className = 'toast-container position-fixed bottom-0 end-0 p-3';
+        document.body.appendChild(container);
+      }
+
+      const toastEl = document.createElement('div');
+      toastEl.className = `toast border-${variant} border-start border-4 shadow-sm`;
+      toastEl.setAttribute('role', 'alert');
+
+      const wrap = document.createElement('div');
+      wrap.className = 'd-flex';
+      const body = document.createElement('div');
+      body.className = 'toast-body';
+      const strong = document.createElement('strong');
+      strong.textContent = title;
+      body.appendChild(strong);
+      body.appendChild(document.createElement('br'));
+      body.appendChild(document.createTextNode(message));
+
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'btn-close me-2 m-auto';
+      close.setAttribute('data-bs-dismiss', 'toast');
+
+      wrap.appendChild(body);
+      wrap.appendChild(close);
+      toastEl.appendChild(wrap);
+      container.appendChild(toastEl);
+
+      new bootstrap.Toast(toastEl, { delay: 6000 }).show();
+    }
+
+    // Show result of the previous bulk action (page reloads to refresh balances)
+    try {
+      const flash = JSON.parse(sessionStorage.getItem(FLASH_KEY) || 'null');
+      if (flash) {
+        sessionStorage.removeItem(FLASH_KEY);
+        showToast(flash.title, flash.message, flash.variant);
+      }
+    } catch (e) {
+      sessionStorage.removeItem(FLASH_KEY);
+    }
+
+    function reloadWithFlash(title, message) {
+      sessionStorage.setItem(FLASH_KEY, JSON.stringify({ title, message, variant: 'success' }));
+      window.location.reload();
+    }
+
+    // ===== Selection =====
+    const selectAll = document.getElementById('selectAll');
+    const checkboxes = Array.from(document.querySelectorAll('.row-checkbox:not(:disabled)'));
+    const selectedCountEl = document.getElementById('selectedCount');
+    const selectedTotalEl = document.getElementById('selectedTotal');
+    const openBulkPayBtn = document.getElementById('openBulkPayBtn');
+    const openBulkDeleteBtn = document.getElementById('openBulkDeleteBtn');
+
+    if (selectAll && !checkboxes.length) selectAll.disabled = true;
+
+    function getSelected() {
+      return checkboxes.filter(c => c.checked);
+    }
+
+    function updateSelectedState() {
+      const selected = getSelected();
+      const total = selected.reduce((s, c) => s + Number(c.dataset.amount || 0), 0);
+
+      if (selectedCountEl) selectedCountEl.textContent = selected.length;
+      if (selectedTotalEl) selectedTotalEl.textContent = formatMoney(total);
+      if (openBulkPayBtn) openBulkPayBtn.disabled = selected.length === 0;
+      if (openBulkDeleteBtn) openBulkDeleteBtn.disabled = selected.length === 0;
+
+      if (selectAll) {
+        selectAll.checked = selected.length > 0 && selected.length === checkboxes.length;
+        selectAll.indeterminate = selected.length > 0 && selected.length < checkboxes.length;
+      }
+      return selected;
+    }
+
+    selectAll?.addEventListener('change', () => {
+      checkboxes.forEach(cb => { cb.checked = selectAll.checked; });
+      updateSelectedState();
+    });
+
+    checkboxes.forEach(cb => cb.addEventListener('change', updateSelectedState));
+
+    // ===== Bulk Pay =====
+    const bulkPayModal = document.getElementById('bulkPayModal');
+    const bulkPayForm = document.getElementById('bulkPayForm');
+    const bulkPayRows = document.getElementById('bulkPayRows');
+    const bulkPayTotal = document.getElementById('bulkPayTotal');
+    const bulkPayDueTotal = document.getElementById('bulkPayDueTotal');
+    const bulkPayError = document.getElementById('bulkPayError');
+    const bulkPayVendorNote = document.getElementById('bulkPayVendorNote');
+    const bulkPaySubmit = document.getElementById('bulkPaySubmit');
+    const bulkPayDate = document.getElementById('bulkPayDate');
+
+    function showBulkPayError(message, details = []) {
+      bulkPayError.textContent = message;
+      if (details.length) {
+        const list = document.createElement('ul');
+        list.className = 'mb-0 mt-1';
+        details.forEach(d => {
+          const li = document.createElement('li');
+          li.textContent = d;
+          list.appendChild(li);
+        });
+        bulkPayError.appendChild(list);
+      }
+      bulkPayError.classList.remove('d-none');
+    }
+
+    function updateBulkPayTotal() {
+      const inputs = Array.from(bulkPayRows.querySelectorAll('input[data-bill-key]'));
+      const total = inputs.reduce((s, i) => s + (Number(i.value) || 0), 0);
+      bulkPayTotal.textContent = formatMoney(total);
+      bulkPaySubmit.textContent = `Record ${inputs.length} Payment(s) · ${formatMoney(total)}`;
+    }
+
+    bulkPayModal?.addEventListener('show.bs.modal', () => {
+      const selected = updateSelectedState();
+      bulkPayRows.innerHTML = '';
+      bulkPayError.classList.add('d-none');
+      bulkPayError.textContent = '';
+      bulkPaySubmit.disabled = false;
+      bulkPayDate.value = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+
+      let dueTotal = 0;
+      const vendorNames = new Set();
+
+      selected.forEach(cb => {
+        const due = Number(cb.dataset.amount || 0);
+        dueTotal += due;
+        vendorNames.add(cb.dataset.vendorName);
+
+        const tr = document.createElement('tr');
+        [cb.dataset.billNumber, cb.dataset.vendorName, cb.dataset.poNumber].forEach(text => {
+          const td = document.createElement('td');
+          td.textContent = text || '-';
+          tr.appendChild(td);
+        });
+
+        const dueTd = document.createElement('td');
+        dueTd.className = 'text-end text-danger';
+        dueTd.textContent = formatMoney(due);
+        tr.appendChild(dueTd);
+
+        const amountTd = document.createElement('td');
+        const input = document.createElement('input');
+        input.type = 'number';
+        input.step = '0.01';
+        input.min = '0.01';
+        input.max = due.toFixed(2);
+        input.value = due.toFixed(2);
+        input.required = true;
+        input.className = 'form-control form-control-sm text-end';
+        input.dataset.billKey = cb.value;
+        input.dataset.vendorId = cb.dataset.vendorId;
+        input.dataset.billNumber = cb.dataset.billNumber;
+        input.dataset.due = due.toFixed(2);
+        input.addEventListener('input', updateBulkPayTotal);
+        amountTd.appendChild(input);
+        tr.appendChild(amountTd);
+
+        bulkPayRows.appendChild(tr);
+      });
+
+      bulkPayDueTotal.textContent = formatMoney(dueTotal);
+      if (vendorNames.size > 1) {
+        bulkPayVendorNote.textContent = `Bills from ${vendorNames.size} vendors are selected. Payments will be recorded against each vendor separately.`;
+        bulkPayVendorNote.classList.remove('d-none');
+      } else {
+        bulkPayVendorNote.classList.add('d-none');
+      }
+      updateBulkPayTotal();
+    });
+
+    bulkPayForm?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      bulkPayError.classList.add('d-none');
+      bulkPayError.textContent = '';
+
+      const inputs = Array.from(bulkPayRows.querySelectorAll('input[data-bill-key]'));
+      const problems = [];
+      const items = inputs.map(input => {
+        const amount = round2(input.value);
+        const due = Number(input.dataset.due);
+        if (!(amount > 0)) problems.push(`${input.dataset.billNumber}: enter an amount greater than zero.`);
+        else if (amount > due) problems.push(`${input.dataset.billNumber}: amount exceeds balance due ${formatMoney(due)}.`);
+        return { billKey: input.dataset.billKey, vendorId: input.dataset.vendorId, amount };
+      });
+
+      const formData = new FormData(bulkPayForm);
+      if (!formData.get('paymentDate')) problems.push('Payment date is required.');
+
+      if (!items.length) problems.push('No bills selected.');
+      if (problems.length) {
+        showBulkPayError('Please fix the following:', problems);
+        return;
+      }
+
+      bulkPaySubmit.disabled = true;
+      bulkPaySubmit.textContent = 'Recording...';
+
+      try {
+        const res = await fetch('/purchasing/vendor-payments/bulk-pay', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            items,
+            paymentDate: formData.get('paymentDate'),
+            paymentMethod: formData.get('paymentMethod'),
+            reference: formData.get('reference'),
+            notes: formData.get('notes')
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) {
+          showBulkPayError(data.error || 'Failed to record payments.', data.errors || []);
+          bulkPaySubmit.disabled = false;
+          updateBulkPayTotal();
+          return;
+        }
+
+        reloadWithFlash('Bulk Payment Completed.', `${data.created} payment(s) totalling ${formatMoney(data.totalAmount)} recorded.`);
+      } catch (err) {
+        console.error('Bulk pay error:', err);
+        showBulkPayError('Failed to record payments. Please try again.');
+        bulkPaySubmit.disabled = false;
+        updateBulkPayTotal();
+      }
+    });
+
+    // ===== Bulk Delete =====
+    const bulkDeleteModal = document.getElementById('bulkDeleteModal');
+    const bulkDeleteForm = document.getElementById('bulkDeleteForm');
+    const bulkDeleteSubmit = document.getElementById('bulkDeleteSubmit');
+
+    bulkDeleteModal?.addEventListener('show.bs.modal', () => {
+      const selected = updateSelectedState();
+      const total = selected.reduce((s, c) => s + Number(c.dataset.amount || 0), 0);
+      document.getElementById('bulkDeleteCount').textContent = selected.length;
+      document.getElementById('bulkDeleteTotal').textContent = formatMoney(total);
+      bulkDeleteSubmit.disabled = false;
+      bulkDeleteSubmit.textContent = 'Delete';
+    });
+
+    bulkDeleteForm?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const paymentIds = getSelected().map(c => c.value);
+      if (!paymentIds.length) return;
+
+      bulkDeleteSubmit.disabled = true;
+      bulkDeleteSubmit.textContent = 'Deleting...';
+
+      try {
+        const res = await fetch('/purchasing/vendor-payments/bulk-delete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ paymentIds })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) throw new Error(data.error || 'Bulk delete failed');
+
+        reloadWithFlash('Bulk Delete Completed.', `${data.deleted} payment(s) deleted successfully.`);
+      } catch (err) {
+        console.error('Bulk delete error:', err);
+        alert('Failed to delete payments. Please try again.');
+        bulkDeleteSubmit.disabled = false;
+        bulkDeleteSubmit.textContent = 'Delete';
+      }
+    });
+
+    updateSelectedState();
+  })();
+</script>
 
 </body>
 </html>
