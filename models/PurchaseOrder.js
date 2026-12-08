@@ -264,6 +264,16 @@ const ReceiptHistorySchema = new mongoose.Schema({
     trim: true
   },
 
+  // Vendor payment terms locked in at validation time
+  paymentTermDays: {
+    type: Number,
+    min: 0
+  },
+
+  dueDate: {
+    type: Date
+  },
+
   notes: {
     type: String,
     trim: true
@@ -385,6 +395,16 @@ const PurchaseSchema = new mongoose.Schema({
   billNumber: {
     type: String,
     trim: true
+  },
+
+  // Services-only POs are auto-validated on save; their payment terms are locked here
+  paymentTermDays: {
+    type: Number,
+    min: 0
+  },
+
+  paymentDueDate: {
+    type: Date
   },
 
   shortClosedAt: {

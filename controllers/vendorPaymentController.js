@@ -6,6 +6,7 @@ const PurchaseOrder = require('../models/PurchaseOrder');
 const mongoose = require('mongoose');
 const ExcelJS = require('exceljs');
 const PDFDocument = require('pdfkit');
+const { serviceBillLabel, describePaymentBill } = require('../utils/billLabel');
 
 const PAYMENT_METHODS = ['cash', 'bank', 'upi', 'cheque'];
 const PAYMENT_METHOD_LABELS = { cash: 'Cash', bank: 'Bank Transfer', upi: 'UPI', cheque: 'Cheque' };
@@ -21,7 +22,16 @@ const SORT_OPTIONS = {
   amount_asc: 'Amount: low to high',
   due_desc: 'Balance due: high to low'
 };
-const TABS = ['bills', 'payments', 'ledger'];
+const AGEING_BUCKETS = {
+  today: 'Due today',
+  '1_30': '1–30 days overdue',
+  '31_60': '31–60 days overdue',
+  '61_90': '61–90 days overdue',
+  '90_plus': '90+ days overdue'
+};
+const TABS = ['bills', 'due', 'payments', 'ledger'];
+const DAY_MS = 24 * 60 * 60 * 1000;
+const IST_OFFSET_MS = 330 * 60 * 1000;
 const EXPORT_FORMATS = ['excel', 'csv', 'pdf'];
 const MAX_BULK_ITEMS = 200;
 
@@ -29,6 +39,19 @@ const roundTo = (value, decimals = 2) => {
   const factor = 10 ** decimals;
   return Math.round((Number(value) + Number.EPSILON) * factor) / factor;
 };
+
+// Calendar day index in IST, used to compare due dates by day rather than by time
+function istDayNumber(value) {
+  const time = new Date(value).getTime();
+  return Number.isNaN(time) ? null : Math.floor((time + IST_OFFSET_MS) / DAY_MS);
+}
+
+function addDays(value, days) {
+  const time = new Date(value).getTime();
+  return Number.isNaN(time) ? null : new Date(time + days * DAY_MS);
+}
+
+const termDaysOf = (vendor) => Math.max(0, Math.floor(Number(vendor?.paymentTermDays) || 0));
 
 /**
  * Generate sequential payment numbers: VP-MM-YYYY-001, VP-MM-YYYY-002, ...
@@ -87,6 +110,7 @@ async function getVendorBills(vendorId = null) {
   const bills = [];
 
   for (const po of purchaseOrders) {
+    const vendorTermDays = termDaysOf(po.vendor);
     const serviceTotal = (po.items || [])
       .filter(i => i.itemType === 'service')
       .reduce((sum, i) => roundTo(sum + (i.totalCost || 0)), 0);
@@ -96,6 +120,9 @@ async function getVendorBills(vendorId = null) {
       po.receiptHistory.forEach((receipt, rIdx) => {
         const billNo = receipt.billNumber || `${po.purchaseNumber}-R${rIdx + 1}`;
         const billAmount = roundTo(Number(receipt.receivedAmount || 0));
+        // Receipts validated before payment terms existed fall back to the vendor's current terms
+        const paymentTermDays = receipt.dueDate ? Number(receipt.paymentTermDays || 0) : vendorTermDays;
+        const dueDate = receipt.dueDate || addDays(receipt.receivedAt || po.purchaseDate || po.createdAt, vendorTermDays);
 
         bills.push({
           billKey: `${po._id}_receipt_${rIdx}`,
@@ -103,6 +130,8 @@ async function getVendorBills(vendorId = null) {
           poNumber: po.purchaseNumber,
           receiptIndex: rIdx,
           billNumber: billNo,
+          invoiceNumber: receipt.billNumber || null,
+          billLabel: receipt.billNumber || `Receipt ${rIdx + 1}`,
           billDate: receipt.receivedAt || po.purchaseDate,
           vendor: po.vendor,
           vendorId: (po.vendor?._id || po.vendor).toString(),
@@ -111,7 +140,9 @@ async function getVendorBills(vendorId = null) {
           paidAmount: 0,
           pendingAmount: billAmount,
           type: 'Material Bill',
-          itemCount: (receipt.items || []).length
+          itemCount: (receipt.items || []).length,
+          paymentTermDays,
+          dueDate
         });
       });
     } else {
@@ -125,6 +156,8 @@ async function getVendorBills(vendorId = null) {
           poNumber: po.purchaseNumber,
           receiptIndex: 0,
           billNumber: billNo,
+          invoiceNumber: po.billNumber || null,
+          billLabel: po.billNumber || 'Material Receipt',
           billDate: po.receivedAt || po.purchaseDate,
           vendor: po.vendor,
           vendorId: (po.vendor?._id || po.vendor).toString(),
@@ -133,7 +166,9 @@ async function getVendorBills(vendorId = null) {
           paidAmount: 0,
           pendingAmount: materialAmount,
           type: 'Material Bill',
-          itemCount: (po.items || []).filter(i => i.itemType !== 'service').length
+          itemCount: (po.items || []).filter(i => i.itemType !== 'service').length,
+          paymentTermDays: vendorTermDays,
+          dueDate: addDays(po.receivedAt || po.purchaseDate || po.createdAt, vendorTermDays)
         });
       }
     }
@@ -141,12 +176,31 @@ async function getVendorBills(vendorId = null) {
     // 2. Service bills (Seat Making)
     if (serviceTotal > 0) {
       const billNo = po.billNumber ? `${po.billNumber} (Service)` : `${po.purchaseNumber} (Service)`;
+      // Service bills follow the PO's first validation. Services-only POs are auto-validated on save,
+      // so they use the terms locked on the PO (or the PO date for older records).
+      const firstReceipt = (po.receiptHistory || [])[0];
+      const isServiceOnly = !(po.items || []).some(i => i.itemType !== 'service');
+      let serviceTermDays = vendorTermDays;
+      let serviceDueDate = null;
+      if (firstReceipt) {
+        serviceTermDays = firstReceipt.dueDate ? Number(firstReceipt.paymentTermDays || 0) : vendorTermDays;
+        serviceDueDate = firstReceipt.dueDate || addDays(firstReceipt.receivedAt, vendorTermDays);
+      } else if (po.paymentDueDate) {
+        serviceTermDays = Number(po.paymentTermDays || 0);
+        serviceDueDate = po.paymentDueDate;
+      } else if (po.receivedAt) {
+        serviceDueDate = addDays(po.receivedAt, vendorTermDays);
+      } else if (isServiceOnly) {
+        serviceDueDate = addDays(po.purchaseDate || po.createdAt, vendorTermDays);
+      }
       bills.push({
         billKey: `${po._id}_service`,
         purchaseOrderId: po._id,
         poNumber: po.purchaseNumber,
         receiptIndex: -1,
         billNumber: billNo,
+        invoiceNumber: null,
+        billLabel: serviceBillLabel(po),
         billDate: po.purchaseDate,
         vendor: po.vendor,
         vendorId: (po.vendor?._id || po.vendor).toString(),
@@ -155,7 +209,9 @@ async function getVendorBills(vendorId = null) {
         paidAmount: 0,
         pendingAmount: serviceTotal,
         type: 'Service Bill',
-        itemCount: (po.items || []).filter(i => i.itemType === 'service').length
+        itemCount: (po.items || []).filter(i => i.itemType === 'service').length,
+        paymentTermDays: serviceTermDays,
+        dueDate: serviceDueDate
       });
     }
   }
@@ -209,6 +265,14 @@ async function getVendorBills(vendorId = null) {
     });
   }
 
+  // Bills move to "Due Payments" once their due date (IST calendar day) has arrived
+  const todayDay = istDayNumber(new Date());
+  bills.forEach(b => {
+    const dueDay = b.dueDate ? istDayNumber(b.dueDate) : null;
+    b.overdueDays = dueDay === null ? null : todayDay - dueDay;
+    b.isDue = b.pendingAmount > 0 && b.overdueDays !== null && b.overdueDays >= 0;
+  });
+
   // Sort bills newest first for display
   bills.sort((a, b) => new Date(b.billDate) - new Date(a.billDate));
 
@@ -243,10 +307,12 @@ function normalizeFilters(query = {}) {
   const paymentMethod = pick('paymentMethod');
   const linkType = pick('linkType');
   const entryType = pick('entryType');
+  const ageing = pick('ageing');
   const sort = pick('sort');
+  const activeTab = TABS.includes(tab) ? tab : 'bills';
 
   return {
-    tab: TABS.includes(tab) ? tab : 'bills',
+    tab: activeTab,
     vendor: mongoose.isValidObjectId(vendor) ? vendor : '',
     search: pick('search').toLowerCase(),
     from: parseFilterDate(query.fromDate),
@@ -258,7 +324,9 @@ function normalizeFilters(query = {}) {
     paymentMethod: PAYMENT_METHODS.includes(paymentMethod) ? paymentMethod : '',
     linkType: LINK_TYPES[linkType] ? linkType : '',
     entryType: ENTRY_TYPES[entryType] ? entryType : '',
-    sort: SORT_OPTIONS[sort] ? sort : 'date_desc'
+    ageing: AGEING_BUCKETS[ageing] ? ageing : '',
+    // Due Payments default to the most overdue bills first
+    sort: SORT_OPTIONS[sort] ? sort : (activeTab === 'due' ? 'date_asc' : 'date_desc')
   };
 }
 
@@ -287,6 +355,16 @@ function matchesBillStatus(bill, status) {
   if (!status) return true;
   if (status === 'PENDING') return bill.pendingAmount > 0;
   return bill.status === status;
+}
+
+function matchesAgeing(bill, ageing) {
+  if (!ageing) return true;
+  const days = bill.overdueDays;
+  if (ageing === 'today') return days === 0;
+  if (ageing === '1_30') return days >= 1 && days <= 30;
+  if (ageing === '31_60') return days >= 31 && days <= 60;
+  if (ageing === '61_90') return days >= 61 && days <= 90;
+  return days > 90;
 }
 
 function matchesLinkType(payment, linkType) {
@@ -318,7 +396,7 @@ function buildLedger(bills, payments) {
     ledger.push({
       date: b.billDate,
       type: b.type,
-      ref: b.billNumber,
+      ref: b.billLabel,
       poNumber: b.poNumber,
       vendor: b.vendorName,
       vendorId: b.vendorId,
@@ -333,7 +411,7 @@ function buildLedger(bills, payments) {
     ledger.push({
       date: p.paymentDate,
       type: 'Payment',
-      ref: p.billNumber ? `${p.billNumber} (${p.reference || p.paymentNumber || 'PAY'})` : (p.reference || p.paymentNumber || 'PAY'),
+      ref: p.billLabel ? `${p.billLabel} (${p.reference || p.paymentNumber || 'PAY'})` : (p.reference || p.paymentNumber || 'PAY'),
       poNumber: p.purchaseOrder?.purchaseNumber || '-',
       vendor: p.vendor?.name || '-',
       vendorId: p.vendor?._id,
@@ -373,12 +451,18 @@ async function buildVendorPaymentData(query = {}) {
       .lean()
   ]);
 
+  allPayments.forEach(p => {
+    const bill = describePaymentBill(p);
+    p.billLabel = bill?.label || '';
+    p.billType = bill?.type || '';
+  });
+
   // Running balance is computed on the unfiltered ledger so filtering doesn't distort it
   const fullLedger = buildLedger(allBills, allPayments);
 
   const bills = sortRows(
     allBills.filter(b =>
-      matchesSearch(filters.search, [b.billNumber, b.poNumber, b.vendorName]) &&
+      matchesSearch(filters.search, [b.billLabel, b.billNumber, b.poNumber, b.vendorName]) &&
       inDateRange(b.billDate, filters) &&
       inAmountRange(b.billAmount, filters) &&
       matchesBillStatus(b, filters.billStatus) &&
@@ -388,11 +472,26 @@ async function buildVendorPaymentData(query = {}) {
     { dateKey: 'billDate', amountKey: 'billAmount', dueKey: 'pendingAmount' }
   );
 
+  // Date and amount filters apply to the due date and the outstanding amount here
+  const dueBills = sortRows(
+    allBills.filter(b =>
+      b.isDue &&
+      matchesSearch(filters.search, [b.billLabel, b.billNumber, b.poNumber, b.vendorName]) &&
+      inDateRange(b.dueDate, filters) &&
+      inAmountRange(b.pendingAmount, filters) &&
+      (!filters.billType || b.type === filters.billType) &&
+      matchesAgeing(b, filters.ageing)
+    ),
+    filters.sort,
+    { dateKey: 'dueDate', amountKey: 'pendingAmount' }
+  );
+
   const payments = sortRows(
     allPayments.filter(p =>
       matchesSearch(filters.search, [
         p.paymentNumber,
         p.billNumber,
+        p.billLabel,
         p.reference,
         p.notes,
         p.purchaseOrder?.purchaseNumber,
@@ -421,6 +520,8 @@ async function buildVendorPaymentData(query = {}) {
     totalPaidOnBills: sum(bills, 'paidAmount'),
     totalOutstanding: sum(bills, 'pendingAmount'),
     pendingBillsCount: bills.filter(b => b.pendingAmount > 0).length,
+    totalDueNow: sum(dueBills, 'pendingAmount'),
+    dueBillsCount: dueBills.length,
     totalPaymentsAmount: sum(payments, 'amount'),
     paymentsCount: payments.length
   };
@@ -429,18 +530,19 @@ async function buildVendorPaymentData(query = {}) {
     ? vendors.find(v => v._id.toString() === vendorId) || null
     : null;
 
-  return { filters, vendors, bills, payments, ledger, summary, currentVendor };
+  return { filters, vendors, bills, dueBills, payments, ledger, summary, currentVendor };
 }
 
 // 🔹 INDEX (BILLS, PAYMENTS & LEDGER)
 exports.index = async (req, res) => {
   try {
-    const { filters, vendors, bills, payments, ledger, summary, currentVendor } =
+    const { filters, vendors, bills, dueBills, payments, ledger, summary, currentVendor } =
       await buildVendorPaymentData(req.query);
 
     res.render('vendorPayments/index', {
       ledger,
       bills,
+      dueBills,
       payments,
       vendors,
       selectedVendor: filters.vendor,
@@ -457,6 +559,7 @@ exports.index = async (req, res) => {
         billTypes: BILL_TYPES,
         linkTypes: LINK_TYPES,
         entryTypes: ENTRY_TYPES,
+        ageingBuckets: AGEING_BUCKETS,
         sortOptions: SORT_OPTIONS
       },
       query: req.query,
@@ -592,6 +695,10 @@ exports.view = async (req, res) => {
     if (!payment) {
       return res.redirect('/purchasing/vendor-payments');
     }
+
+    const bill = describePaymentBill(payment);
+    payment.billLabel = bill?.label || '';
+    payment.billType = bill?.type || '';
 
     res.render('vendorPayments/view', {
       payment,
@@ -785,7 +892,7 @@ exports.bulkPay = async (req, res) => {
       return;
     }
     if (r.amount > roundTo(bill.pendingAmount) + 0.001) {
-      errors.push(`${bill.billNumber}: amount ₹${r.amount.toFixed(2)} exceeds balance due ₹${Number(bill.pendingAmount).toFixed(2)}.`);
+      errors.push(`${bill.billLabel} (${bill.poNumber}): amount ₹${r.amount.toFixed(2)} exceeds balance due ₹${Number(bill.pendingAmount).toFixed(2)}.`);
       return;
     }
     resolved.push({ bill, amount: r.amount });
@@ -946,13 +1053,34 @@ function getExportConfig(tab) {
         { header: 'Payment No.', width: 17, value: p => p.paymentNumber || '' },
         { header: 'Date', width: 12, type: 'date', value: p => p.paymentDate },
         { header: 'Vendor', width: 26, value: p => p.vendor?.name || '' },
-        { header: 'Against Bill', width: 22, value: p => p.billNumber || (p.purchaseOrder ? '' : 'On Account') },
+        { header: 'Against Bill', width: 22, value: p => p.billLabel || 'On Account' },
         { header: 'PO Number', width: 16, value: p => p.purchaseOrder?.purchaseNumber || '' },
         { header: 'Method', width: 14, value: p => PAYMENT_METHOD_LABELS[p.paymentMethod || 'cash'] || p.paymentMethod || '' },
         { header: 'Reference', width: 20, value: p => p.reference || '' },
         { header: 'Notes', width: 26, value: p => p.notes || '' },
         { header: 'Created By', width: 16, value: p => p.createdBy?.fullName || p.createdBy?.name || '' },
         { header: 'Amount (INR)', width: 15, type: 'number', total: true, value: p => p.amount }
+      ]
+    };
+  }
+
+  if (tab === 'due') {
+    return {
+      title: 'Vendor Due Payments',
+      sheetName: 'Due Payments',
+      columns: [
+        { header: '#', width: 5, type: 'index' },
+        { header: 'Bill / Invoice', width: 22, value: b => b.billLabel || '' },
+        { header: 'PO Number', width: 15, value: b => b.poNumber || '' },
+        { header: 'Vendor', width: 24, value: b => b.vendorName || '' },
+        { header: 'Type', width: 13, value: b => b.type || '' },
+        { header: 'Bill Date', width: 12, type: 'date', value: b => b.billDate },
+        { header: 'Terms (Days)', width: 10, value: b => Number(b.paymentTermDays || 0) },
+        { header: 'Due Date', width: 12, type: 'date', value: b => b.dueDate },
+        { header: 'Overdue (Days)', width: 11, value: b => Number(b.overdueDays || 0) },
+        { header: 'Bill Amount (INR)', width: 15, type: 'number', total: true, value: b => b.billAmount },
+        { header: 'Paid (INR)', width: 14, type: 'number', total: true, value: b => b.paidAmount },
+        { header: 'Balance Due (INR)', width: 15, type: 'number', total: true, value: b => b.pendingAmount }
       ]
     };
   }
@@ -980,9 +1108,10 @@ function getExportConfig(tab) {
     sheetName: 'Bills',
     columns: [
       { header: '#', width: 5, type: 'index' },
-      { header: 'Bill / Inv No.', width: 24, value: b => b.billNumber || '' },
+      { header: 'Bill / Invoice', width: 24, value: b => b.billLabel || '' },
       { header: 'PO Number', width: 16, value: b => b.poNumber || '' },
       { header: 'Date', width: 12, type: 'date', value: b => b.billDate },
+      { header: 'Due Date', width: 12, type: 'date', value: b => b.dueDate },
       { header: 'Vendor', width: 26, value: b => b.vendorName || '' },
       { header: 'Type', width: 14, value: b => b.type || '' },
       { header: 'Bill Amount (INR)', width: 16, type: 'number', total: true, value: b => b.billAmount },
@@ -1004,6 +1133,9 @@ function describeFilters({ filters, currentVendor }) {
 
   if (filters.tab === 'bills') {
     if (filters.billStatus) lines.push(`Status: ${BILL_STATUS_LABELS[filters.billStatus]}`);
+    if (filters.billType) lines.push(`Type: ${filters.billType}`);
+  } else if (filters.tab === 'due') {
+    if (filters.ageing) lines.push(`Ageing: ${AGEING_BUCKETS[filters.ageing]}`);
     if (filters.billType) lines.push(`Type: ${filters.billType}`);
   } else if (filters.tab === 'payments') {
     if (filters.paymentMethod) lines.push(`Method: ${PAYMENT_METHOD_LABELS[filters.paymentMethod]}`);
@@ -1233,7 +1365,8 @@ exports.exportData = async (req, res) => {
   try {
     const data = await buildVendorPaymentData(req.query);
     const tab = data.filters.tab;
-    const rows = tab === 'payments' ? data.payments : (tab === 'ledger' ? data.ledger : data.bills);
+    const rowsByTab = { bills: data.bills, due: data.dueBills, payments: data.payments, ledger: data.ledger };
+    const rows = rowsByTab[tab] || data.bills;
     const config = getExportConfig(tab);
     const exportArgs = {
       ...config,

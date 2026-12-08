@@ -106,10 +106,15 @@
         </div>
 
         <div class="col-12 col-sm-6 col-lg-3">
-          <small class="text-muted d-block mb-1">Bill / Invoice No.</small>
+          <small class="text-muted d-block mb-1">Against Bill</small>
           <div>
-            <% if (payment.billNumber) { %>
-              <strong class="text-primary"><%= payment.billNumber %></strong>
+            <% if (payment.billLabel) { %>
+              <strong class="text-primary"><%= payment.billLabel %></strong>
+              <% if (payment.billType === 'Service Bill') { %>
+                <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle ms-1">Service</span>
+              <% } else { %>
+                <span class="badge bg-light text-secondary border ms-1">Material</span>
+              <% } %>
             <% } else { %>
               <span class="text-muted">General / On Account</span>
             <% } %>

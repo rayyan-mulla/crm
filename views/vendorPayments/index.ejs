@@ -68,6 +68,18 @@
     commonFilterKeys.forEach(k => { if (q(k)) params.set(k, q(k)); });
     return '?' + params.toString();
   };
+
+  const typeBadge = (type) => type === 'Service Bill'
+    ? '<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">Service</span>'
+    : '<span class="badge bg-light text-secondary border">Material</span>';
+
+  const dueInfo = (b) => {
+    if (!b.dueDate) return { text: 'Awaiting validation', cls: 'text-muted' };
+    if (b.pendingAmount <= 0) return { text: '', cls: '' };
+    if (b.overdueDays > 0) return { text: `Overdue by ${b.overdueDays} day(s)`, cls: 'text-danger' };
+    if (b.overdueDays === 0) return { text: 'Due today', cls: 'text-warning-emphasis' };
+    return { text: `Due in ${-b.overdueDays} day(s)`, cls: 'text-muted' };
+  };
 %>
 
 <div class="container py-5">
@@ -82,7 +94,7 @@
 
   <!-- SUMMARY CARDS -->
   <div class="row g-3 mb-4">
-    <div class="col-md-4">
+    <div class="col-6 col-lg-3">
       <div class="card shadow-sm h-100">
         <div class="card-body">
           <div class="text-muted small">Total Billed</div>
@@ -94,7 +106,7 @@
       </div>
     </div>
 
-    <div class="col-md-4">
+    <div class="col-6 col-lg-3">
       <div class="card shadow-sm h-100">
         <div class="card-body">
           <div class="text-muted small">Total Payments</div>
@@ -106,7 +118,7 @@
       </div>
     </div>
 
-    <div class="col-md-4">
+    <div class="col-6 col-lg-3">
       <div class="card shadow-sm h-100">
         <div class="card-body">
           <div class="text-muted small"><%= currentVendor ? currentVendor.name + ' Balance' : 'Outstanding Balance' %></div>
@@ -114,6 +126,20 @@
             ₹<%= money(vendorBalance) %>
           </div>
           <div class="text-muted small mt-1"><%= summary.pendingBillsCount %> bill(s) pending</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-6 col-lg-3">
+      <div class="card shadow-sm h-100 <%= summary.dueBillsCount ? 'border-danger' : '' %>">
+        <div class="card-body">
+          <div class="text-muted small">Due Now</div>
+          <div class="fs-4 fw-bold <%= summary.totalDueNow > 0 ? 'text-danger' : 'text-secondary' %> mt-1">
+            ₹<%= money(summary.totalDueNow) %>
+          </div>
+          <a href="<%= tabUrl('due') %>" class="small mt-1 d-inline-block text-decoration-none stretched-link <%= summary.dueBillsCount ? 'text-danger' : 'text-muted' %>">
+            <%= summary.dueBillsCount %> bill(s) due for payment
+          </a>
         </div>
       </div>
     </div>
@@ -184,6 +210,26 @@
             <option value="">Status</option>
             <% Object.entries(filterOptions.billStatuses).forEach(([value, label]) => { %>
               <option value="<%= value %>" <%= filters.billStatus === value ? 'selected' : '' %>><%= label %></option>
+            <% }) %>
+          </select>
+        </div>
+
+        <!-- Bill Type -->
+        <div class="col-4 col-md-3">
+          <select name="billType" class="form-select form-select-sm">
+            <option value="">Bill Type</option>
+            <% filterOptions.billTypes.forEach(type => { %>
+              <option value="<%= type %>" <%= filters.billType === type ? 'selected' : '' %>><%= type %></option>
+            <% }) %>
+          </select>
+        </div>
+      <% } else if (activeTab === 'due') { %>
+        <!-- Ageing -->
+        <div class="col-4 col-md-3">
+          <select name="ageing" class="form-select form-select-sm">
+            <option value="">All Due Bills</option>
+            <% Object.entries(filterOptions.ageingBuckets).forEach(([value, label]) => { %>
+              <option value="<%= value %>" <%= filters.ageing === value ? 'selected' : '' %>><%= label %></option>
             <% }) %>
           </select>
         </div>
@@ -291,6 +337,12 @@
       </a>
     </li>
     <li class="nav-item">
+      <a class="nav-link <%= activeTab === 'due' ? 'active fw-semibold' : '' %>" href="<%= tabUrl('due') %>">
+        Due Payments
+        <span class="badge <%= summary.dueBillsCount ? 'bg-danger' : 'bg-secondary' %> ms-1"><%= summary.dueBillsCount %></span>
+      </a>
+    </li>
+    <li class="nav-item">
       <a class="nav-link <%= activeTab === 'payments' ? 'active fw-semibold' : '' %>" href="<%= tabUrl('payments') %>">
         Payments
         <span class="badge bg-secondary ms-1"><%= paymentsCount || 0 %></span>
@@ -305,14 +357,15 @@
   </ul>
 
   <!-- BULK ACTIONS BAR -->
-  <% if ((activeTab === 'bills' && bills.length) || (activeTab === 'payments' && payments.length)) { %>
+  <% const isBillTab = activeTab === 'bills' || activeTab === 'due'; %>
+  <% if ((activeTab === 'bills' && bills.length) || (activeTab === 'due' && dueBills.length) || (activeTab === 'payments' && payments.length)) { %>
     <div class="sticky-actions d-flex flex-wrap align-items-center justify-content-end gap-2 mb-2">
       <div class="small text-muted">
         Selected: <strong id="selectedCount">0</strong>
         <span class="mx-1">·</span>
-        <%= activeTab === 'bills' ? 'Balance due' : 'Total' %>: <strong id="selectedTotal">₹0.00</strong>
+        <%= isBillTab ? 'Balance due' : 'Total' %>: <strong id="selectedTotal">₹0.00</strong>
       </div>
-      <% if (activeTab === 'bills') { %>
+      <% if (isBillTab) { %>
         <button type="button" class="btn btn-outline-success btn-sm" id="openBulkPayBtn" data-bs-toggle="modal" data-bs-target="#bulkPayModal" disabled>
           <i class="bi bi-cash-stack me-1"></i>Pay Selected
         </button>
@@ -340,11 +393,10 @@
                     <input class="form-check-input" type="checkbox" id="selectAll" title="Select all pending bills">
                   </th>
                   <th>#</th>
-                  <th>Bill / Inv No.</th>
-                  <th>PO Number</th>
-                  <th>Date</th>
+                  <th>Bill / PO</th>
+                  <th>Bill Date</th>
+                  <th>Due Date</th>
                   <th>Vendor</th>
-                  <th>Type</th>
                   <th class="text-end">Bill Amount</th>
                   <th class="text-end">Paid</th>
                   <th class="text-end">Balance Due</th>
@@ -362,35 +414,35 @@
                         value="<%= b.billKey %>"
                         data-vendor-id="<%= b.vendorId %>"
                         data-vendor-name="<%= b.vendorName %>"
-                        data-bill-number="<%= b.billNumber %>"
+                        data-bill-number="<%= b.billLabel %>"
                         data-po-number="<%= b.poNumber %>"
                         data-amount="<%= Number(b.pendingAmount).toFixed(2) %>"
                         <%= b.pendingAmount > 0 ? '' : 'disabled' %>
                         title="<%= b.pendingAmount > 0 ? 'Select to pay' : 'Bill fully paid' %>">
                     </td>
                     <td><%= idx + 1 %></td>
-                    <td>
-                      <strong><%= b.billNumber %></strong>
-                    </td>
-                    <td>
-                      <a href="/purchasing/purchase-orders/<%= b.purchaseOrderId %>" class="text-decoration-none">
-                        <%= b.poNumber %>
-                      </a>
+                    <td class="text-nowrap">
+                      <strong title="<%= b.invoiceNumber ? 'Vendor invoice no.' : 'No vendor invoice no. recorded' %>"><%= b.billLabel %></strong>
+                      <small class="d-block">
+                        <a href="/purchasing/purchase-orders/<%= b.purchaseOrderId %>" class="text-decoration-none"><%= b.poNumber %></a>
+                        <%- typeBadge(b.type) %>
+                      </small>
                     </td>
                     <td class="text-nowrap"><%= formatDate(b.billDate) %></td>
-                    <td><%= b.vendorName %></td>
-                    <td>
-                      <span class="badge <%= b.type === 'Service Bill' ? 'bg-info text-white' : 'bg-secondary' %>">
-                        <%= b.type %>
-                      </span>
+                    <td class="text-nowrap">
+                      <%= formatDate(b.dueDate) %>
+                      <% const due = dueInfo(b); if (due.text) { %>
+                        <small class="d-block <%= due.cls %>"><%= due.text %></small>
+                      <% } %>
                     </td>
-                    <td class="text-end">
+                    <td><%= b.vendorName %></td>
+                    <td class="text-end text-nowrap">
                       ₹<%= Number(b.billAmount).toFixed(2) %>
                     </td>
-                    <td class="text-end text-success">
+                    <td class="text-end text-nowrap text-success">
                       ₹<%= Number(b.paidAmount).toFixed(2) %>
                     </td>
-                    <td class="text-end fw-bold <%= b.pendingAmount > 0 ? 'text-danger' : 'text-muted' %>">
+                    <td class="text-end text-nowrap fw-bold <%= b.pendingAmount > 0 ? 'text-danger' : 'text-muted' %>">
                       ₹<%= Number(b.pendingAmount).toFixed(2) %>
                     </td>
                     <td class="text-center">
@@ -404,6 +456,90 @@
                           Pay Bill
                         </a>
                       <% } %>
+                      <a href="/purchasing/purchase-orders/<%= b.purchaseOrderId %>" class="btn btn-sm btn-outline-info ms-1">
+                        View PO
+                      </a>
+                    </td>
+                  </tr>
+                <% }) %>
+              </tbody>
+            </table>
+          </div>
+        <% } %>
+      </div>
+    </div>
+
+  <% } else if (activeTab === 'due') { %>
+    <!-- DUE PAYMENTS TABLE -->
+    <div class="card shadow-sm">
+      <div class="card-body">
+        <% if (!dueBills.length) { %>
+          <p class="text-muted text-center mb-0 py-3">No bills are due for payment.</p>
+        <% } else { %>
+          <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle">
+              <thead class="table-light">
+                <tr>
+                  <th class="row-select-col">
+                    <input class="form-check-input" type="checkbox" id="selectAll" title="Select all due bills">
+                  </th>
+                  <th>#</th>
+                  <th>Bill / PO</th>
+                  <th>Vendor</th>
+                  <th>Bill Date</th>
+                  <th>Due Date</th>
+                  <th class="text-center">Overdue</th>
+                  <th class="text-end">Bill Amount</th>
+                  <th class="text-end">Paid</th>
+                  <th class="text-end">Balance Due</th>
+                  <th class="text-end">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                <% dueBills.forEach((b, idx) => { %>
+                  <tr>
+                    <td>
+                      <input
+                        class="form-check-input row-checkbox"
+                        type="checkbox"
+                        value="<%= b.billKey %>"
+                        data-vendor-id="<%= b.vendorId %>"
+                        data-vendor-name="<%= b.vendorName %>"
+                        data-bill-number="<%= b.billLabel %>"
+                        data-po-number="<%= b.poNumber %>"
+                        data-amount="<%= Number(b.pendingAmount).toFixed(2) %>"
+                        title="Select to pay">
+                    </td>
+                    <td><%= idx + 1 %></td>
+                    <td class="text-nowrap">
+                      <strong title="<%= b.invoiceNumber ? 'Vendor invoice no.' : 'No vendor invoice no. recorded' %>"><%= b.billLabel %></strong>
+                      <small class="d-block">
+                        <a href="/purchasing/purchase-orders/<%= b.purchaseOrderId %>" class="text-decoration-none"><%= b.poNumber %></a>
+                        <%- typeBadge(b.type) %>
+                      </small>
+                    </td>
+                    <td><%= b.vendorName %></td>
+                    <td class="text-nowrap"><%= formatDate(b.billDate) %></td>
+                    <td class="text-nowrap">
+                      <%= formatDate(b.dueDate) %>
+                      <small class="d-block text-muted"><%= b.paymentTermDays ? b.paymentTermDays + '-day terms' : 'Immediate' %></small>
+                    </td>
+                    <td class="text-center text-nowrap">
+                      <% if (b.overdueDays > 0) { %>
+                        <span class="badge <%= b.overdueDays > 30 ? 'bg-danger' : 'bg-danger-subtle text-danger-emphasis' %>">
+                          <%= b.overdueDays %> day(s)
+                        </span>
+                      <% } else { %>
+                        <span class="badge bg-warning text-dark">Due today</span>
+                      <% } %>
+                    </td>
+                    <td class="text-end text-nowrap">₹<%= Number(b.billAmount).toFixed(2) %></td>
+                    <td class="text-end text-nowrap text-success">₹<%= Number(b.paidAmount).toFixed(2) %></td>
+                    <td class="text-end text-nowrap fw-bold text-danger">₹<%= Number(b.pendingAmount).toFixed(2) %></td>
+                    <td class="text-end text-nowrap">
+                      <a href="/purchasing/vendor-payments/new?vendor=<%= b.vendorId %>&po=<%= b.purchaseOrderId %>&receipt=<%= b.receiptIndex %>&bill=<%= encodeURIComponent(b.billNumber) %>" class="btn btn-sm btn-outline-success">
+                        Pay Bill
+                      </a>
                       <a href="/purchasing/purchase-orders/<%= b.purchaseOrderId %>" class="btn btn-sm btn-outline-info ms-1">
                         View PO
                       </a>
@@ -458,16 +594,15 @@
                     </td>
                     <td class="text-nowrap"><%= formatDate(p.paymentDate) %></td>
                     <td><%= p.vendor?.name || '-' %></td>
-                    <td>
-                      <% if (p.billNumber) { %>
-                        <strong class="text-primary"><%= p.billNumber %></strong>
+                    <td class="text-nowrap">
+                      <% if (p.billLabel) { %>
+                        <strong><%= p.billLabel %></strong>
                         <% if (p.purchaseOrder) { %>
-                          <small class="text-muted d-block">(PO: <%= p.purchaseOrder.purchaseNumber %>)</small>
+                          <small class="d-block">
+                            <a href="/purchasing/purchase-orders/<%= p.purchaseOrder._id %>" class="text-decoration-none"><%= p.purchaseOrder.purchaseNumber %></a>
+                            <%- typeBadge(p.billType) %>
+                          </small>
                         <% } %>
-                      <% } else if (p.purchaseOrder) { %>
-                        <a href="/purchasing/purchase-orders/<%= p.purchaseOrder._id %>" class="text-decoration-none">
-                          <%= p.purchaseOrder.purchaseNumber %>
-                        </a>
                       <% } else { %>
                         <span class="text-muted">On Account</span>
                       <% } %>

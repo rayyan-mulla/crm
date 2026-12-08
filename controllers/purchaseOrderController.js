@@ -171,6 +171,18 @@ exports.newForm = async (req, res) => {
 };
 
 // CREATE PURCHASE ORDER
+// Services-only POs skip material validation, so lock the vendor's payment terms when they are saved
+async function buildServiceOnlyPaymentTerms(vendorId, purchaseDate, session) {
+  const vendorDoc = await Vendor.findById(vendorId).select('paymentTermDays').session(session).lean();
+  const paymentTermDays = Math.max(0, Math.floor(Number(vendorDoc?.paymentTermDays) || 0));
+  const base = new Date(purchaseDate || Date.now());
+  const baseTime = Number.isNaN(base.getTime()) ? Date.now() : base.getTime();
+  return {
+    paymentTermDays,
+    paymentDueDate: new Date(baseTime + paymentTermDays * 24 * 60 * 60 * 1000)
+  };
+}
+
 exports.create = async (req, res) => {
   const session = await mongoose.startSession();
   session.startTransaction();
@@ -285,6 +297,10 @@ exports.create = async (req, res) => {
       }
     }
 
+    const serviceOnlyTerms = poStatus === 'RECEIVED' && !hasPhysicalItems
+      ? await buildServiceOnlyPaymentTerms(vendor, purchaseDate, session)
+      : {};
+
     const purchaseNumber = await generatePoNumber();
 
     const purchase = await PurchaseOrder.create([{
@@ -300,6 +316,7 @@ exports.create = async (req, res) => {
       totalAmount,
       receivedAmount: serviceTotal,
       validationStatus: poValidationStatus,
+      ...serviceOnlyTerms,
       createdBy: req.session.user.id
     }], { session });
 
@@ -605,9 +622,22 @@ exports.update = async (req, res) => {
     let finalStatus = newStatus;
     let finalValidationStatus = existingPurchase.validationStatus;
 
-    if (!hasPhysicalItems && formattedItems.length > 0) {
+    const isServiceOnly = !hasPhysicalItems && formattedItems.length > 0;
+    if (isServiceOnly) {
       finalStatus = 'RECEIVED';
       finalValidationStatus = 'FULLY_VALIDATED';
+    }
+
+    // Keep locked terms unless the vendor or PO date changed; mixed POs take terms from receipts instead
+    const purchaseDateChanged = (purchaseDate ? new Date(purchaseDate).getTime() : null) !==
+      (existingPurchase.purchaseDate ? new Date(existingPurchase.purchaseDate).getTime() : null);
+    let paymentTermsUpdate = {};
+    if (isServiceOnly) {
+      if (!existingPurchase.paymentDueDate || oldVendorId !== newVendorId || purchaseDateChanged) {
+        paymentTermsUpdate = await buildServiceOnlyPaymentTerms(newVendorId, purchaseDate, session);
+      }
+    } else if (existingPurchase.paymentDueDate) {
+      paymentTermsUpdate = { $unset: { paymentTermDays: 1, paymentDueDate: 1 } };
     }
 
     const updatedPurchase = await PurchaseOrder.findByIdAndUpdate(
@@ -623,6 +653,7 @@ exports.update = async (req, res) => {
         notes,
         items: formattedItems,
         totalAmount,
+        ...paymentTermsUpdate,
         updatedBy: req.session.user.id
       },
       { new: true, session, runValidators: true }
@@ -1222,13 +1253,17 @@ exports.validate = async (req, res) => {
      * ---------------------------------------------------------
      */
     const billNumber = (req.body.billNumber || '').trim();
+    const receivedAt = new Date();
+    const paymentTermDays = Math.max(0, Math.floor(Number(purchase.vendor?.paymentTermDays) || 0));
 
     purchase.receiptHistory.push({
-      receivedAt: new Date(),
+      receivedAt,
       receivedBy: req.session.user.id,
       items: receiptItems,
       receivedAmount: currentDeliveryAmount,
       billNumber,
+      paymentTermDays,
+      dueDate: new Date(receivedAt.getTime() + paymentTermDays * 24 * 60 * 60 * 1000),
       notes: req.body.validationNotes || ''
     });
 

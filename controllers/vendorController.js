@@ -2,6 +2,14 @@ const Vendor = require('../models/Vendor');
 const PurchaseOrder = require('../models/PurchaseOrder');
 const VendorPayment = require('../models/VendorPayment');
 const User = require('../models/User');
+const { describePaymentBill } = require('../utils/billLabel');
+
+// Blank/invalid input means "due immediately" (0 days)
+const parsePaymentTermDays = (value) => {
+  const days = Math.floor(Number(value));
+  if (!Number.isFinite(days) || days < 0) return 0;
+  return Math.min(days, 365);
+};
 
 
 // LIST
@@ -72,6 +80,12 @@ exports.view = async (req, res) => {
       .limit(20)
       .lean();
 
+    payments.forEach(p => {
+      const bill = describePaymentBill(p);
+      p.billLabel = bill?.label || '';
+      p.billType = bill?.type || '';
+    });
+
     // Calculate metrics
     const totalPosCount = await PurchaseOrder.countDocuments({ vendor: vendor._id });
     const allPos = await PurchaseOrder.find({ vendor: vendor._id, status: { $nin: ['DRAFT', 'CANCELLED'] } }).select('totalAmount receivedAmount').lean();
@@ -118,7 +132,7 @@ exports.newForm = (req, res) => {
 exports.create = async (req, res) => {
   try {
 
-    const { name, contactPerson, phone, email, gstin, address, isActive } = req.body;
+    const { name, contactPerson, phone, email, gstin, address, isActive, paymentTermDays } = req.body;
     const createdBy = req.session?.user?.id || req.session?.user?._id || null;
 
     const vendorData = {
@@ -128,6 +142,7 @@ exports.create = async (req, res) => {
       email,
       gstin,
       address,
+      paymentTermDays: parsePaymentTermDays(paymentTermDays),
       isActive: !!isActive
     };
 
@@ -173,7 +188,7 @@ exports.editForm = async (req, res) => {
 exports.update = async (req, res) => {
   try {
 
-    const { name, contactPerson, phone, email, gstin, address, isActive } = req.body;
+    const { name, contactPerson, phone, email, gstin, address, isActive, paymentTermDays } = req.body;
     const updatedBy = req.session?.user?.id || req.session?.user?._id || null;
 
     const updateData = {
@@ -183,6 +198,7 @@ exports.update = async (req, res) => {
       email,
       gstin,
       address,
+      paymentTermDays: parsePaymentTermDays(paymentTermDays),
       isActive: !!isActive
     };
 

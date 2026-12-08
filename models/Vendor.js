@@ -38,6 +38,14 @@ const VendorSchema = new mongoose.Schema({
 
   balance: { type: Number, default: 0 },
 
+  // Credit period: bills become due this many days after PO validation (0 = immediately)
+  paymentTermDays: {
+    type: Number,
+    min: 0,
+    max: 365,
+    default: 0
+  },
+
   createdBy: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User'

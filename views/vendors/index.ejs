@@ -97,6 +97,7 @@
               <th>Vendor</th>
               <th>Contact</th>
               <th>GSTIN</th>
+              <th>Payment Terms</th>
               <th>Created By</th>
               <th>Created At</th>
               <th>Status</th>
@@ -127,6 +128,8 @@
               </td>
 
               <td><%= v.gstin || '-' %></td>
+
+              <td><%= v.paymentTermDays ? v.paymentTermDays + ' day(s)' : 'Immediate' %></td>
 
               <td><%= v.createdBy?.fullName || v.createdBy?.name || '-' %></td>
 

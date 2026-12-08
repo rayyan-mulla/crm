@@ -102,19 +102,19 @@
 
       <!-- MASTER INFO ROW -->
       <div class="row g-3 align-items-start">
-        <div class="col-12 col-sm-6 col-lg-3">
+        <div class="col-12 col-sm-6 col-lg">
           <small class="text-muted d-block mb-1">Contact Person</small>
           <div class="fw-semibold"><%= vendor.contactPerson || '-' %></div>
         </div>
-        <div class="col-12 col-sm-6 col-lg-3">
+        <div class="col-12 col-sm-6 col-lg">
           <small class="text-muted d-block mb-1">Phone Number</small>
           <div><%= vendor.phone || '-' %></div>
         </div>
-        <div class="col-12 col-sm-6 col-lg-3">
+        <div class="col-12 col-sm-6 col-lg">
           <small class="text-muted d-block mb-1">Email Address</small>
           <div><%= vendor.email || '-' %></div>
         </div>
-        <div class="col-12 col-sm-6 col-lg-3">
+        <div class="col-12 col-sm-6 col-lg">
           <small class="text-muted d-block mb-1">GSTIN</small>
           <div>
             <% if (vendor.gstin) { %>
@@ -123,6 +123,10 @@
               -
             <% } %>
           </div>
+        </div>
+        <div class="col-12 col-sm-6 col-lg">
+          <small class="text-muted d-block mb-1">Payment Terms</small>
+          <div class="fw-semibold"><%= vendor.paymentTermDays ? vendor.paymentTermDays + ' day(s)' : 'Immediate' %></div>
         </div>
       </div>
     </div>
@@ -288,16 +292,19 @@
                 <tr>
                   <td><strong><%= p.paymentNumber || '-' %></strong></td>
                   <td><%= formatDate(p.paymentDate) %></td>
-                  <td>
-                    <% if (p.billNumber) { %>
-                      <strong class="text-primary"><%= p.billNumber %></strong>
+                  <td class="text-nowrap">
+                    <% if (p.billLabel) { %>
+                      <strong><%= p.billLabel %></strong>
                       <% if (p.purchaseOrder) { %>
-                        <small class="text-muted d-block">(PO: <%= p.purchaseOrder.purchaseNumber %>)</small>
+                        <small class="d-block">
+                          <a href="/purchasing/purchase-orders/<%= p.purchaseOrder._id %>" class="text-decoration-none"><%= p.purchaseOrder.purchaseNumber %></a>
+                          <% if (p.billType === 'Service Bill') { %>
+                            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">Service</span>
+                          <% } else { %>
+                            <span class="badge bg-light text-secondary border">Material</span>
+                          <% } %>
+                        </small>
                       <% } %>
-                    <% } else if (p.purchaseOrder) { %>
-                      <a href="/purchasing/purchase-orders/<%= p.purchaseOrder._id %>" class="text-decoration-none">
-                        <%= p.purchaseOrder.purchaseNumber %>
-                      </a>
                     <% } else { %>
                       <span class="text-muted">On Account</span>
                     <% } %>

@@ -66,11 +66,14 @@
                   data-po="<%= b.purchaseOrderId %>" 
                   data-receipt="<%= b.receiptIndex %>" 
                   data-bill-no="<%= b.billNumber %>" 
+                  data-bill-label="<%= b.billLabel %>" 
+                  data-po-number="<%= b.poNumber %>" 
+                  data-bill-type="<%= b.type %>" 
                   data-pending="<%= b.pendingAmount %>" 
                   data-amount="<%= b.billAmount %>"
                   <%= isSelected ? 'selected' : '' %>
                 >
-                  [<%= b.billNumber %>] PO: <%= b.poNumber %> | Due: ₹<%= Number(b.pendingAmount).toFixed(2) %>
+                  <%= b.billLabel %> · <%= b.poNumber %> (<%= b.type === 'Service Bill' ? 'Service' : 'Material' %>) | Due: ₹<%= Number(b.pendingAmount).toFixed(2) %>
                 </option>
               <% }) %>
             </select>
@@ -149,12 +152,17 @@
   const billInfoBoxWrapper = document.getElementById('billInfoBoxWrapper');
   const isCreateMode = '<%= mode %>' === 'create';
 
+  const escapeHtml = (value) => String(value).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+
   function updateBillInfo() {
     const selected = billSelect.selectedOptions[0];
     if (selected && selected.value) {
       const po = selected.dataset.po || '';
       const receipt = selected.dataset.receipt || '';
       const billNo = selected.dataset.billNo || '';
+      const billLabel = selected.dataset.billLabel || billNo;
+      const poNumber = selected.dataset.poNumber || '';
+      const billTypeLabel = selected.dataset.billType === 'Service Bill' ? 'Service' : 'Material';
       const pending = parseFloat(selected.dataset.pending) || 0;
       const totalAmount = parseFloat(selected.dataset.amount) || 0;
 
@@ -167,10 +175,10 @@
       }
 
       if (!referenceInput.value) {
-        referenceInput.value = `Bill: ${billNo}`;
+        referenceInput.value = poNumber ? `Bill: ${billLabel} / ${poNumber}` : `Bill: ${billLabel}`;
       }
 
-      billInfoBox.innerHTML = `<span class="text-muted me-1">Selected:</span><strong class="text-primary me-2">${billNo}</strong><span class="badge bg-light text-dark border me-1">Total: ₹${totalAmount.toFixed(2)}</span><span class="badge bg-warning-subtle text-warning-emphasis border">Due: ₹${pending.toFixed(2)}</span>`;
+      billInfoBox.innerHTML = `<span class="text-muted me-1">Selected:</span><strong class="text-primary me-1">${escapeHtml(billLabel)}</strong><span class="text-muted me-2">${escapeHtml(poNumber)} · ${billTypeLabel}</span><span class="badge bg-light text-dark border me-1">Total: ₹${totalAmount.toFixed(2)}</span><span class="badge bg-warning-subtle text-warning-emphasis border">Due: ₹${pending.toFixed(2)}</span>`;
       if (billInfoBoxWrapper) billInfoBoxWrapper.classList.remove('d-none');
     } else {
       purchaseOrderInput.value = '';
@@ -211,9 +219,12 @@
           opt.dataset.po = b.purchaseOrderId;
           opt.dataset.receipt = b.receiptIndex;
           opt.dataset.billNo = b.billNumber;
+          opt.dataset.billLabel = b.billLabel || b.billNumber;
+          opt.dataset.poNumber = b.poNumber;
+          opt.dataset.billType = b.type;
           opt.dataset.pending = b.pendingAmount;
           opt.dataset.amount = b.billAmount;
-          opt.textContent = `[${b.billNumber}] PO: ${b.poNumber} | Bill: ₹${Number(b.billAmount).toFixed(2)} | Due: ₹${Number(b.pendingAmount).toFixed(2)}`;
+          opt.textContent = `${b.billLabel || b.billNumber} · ${b.poNumber} (${b.type === 'Service Bill' ? 'Service' : 'Material'}) | Due: ₹${Number(b.pendingAmount).toFixed(2)}`;
           billSelect.appendChild(opt);
         });
       }
