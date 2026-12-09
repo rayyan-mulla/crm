@@ -1,5 +1,6 @@
 const Lead = require('../models/Lead');
 const ProformaInvoice = require('../models/ProformaInvoice');
+const { parseDiscountInput, resolveGstType, computeInvoiceTotals } = require('../utils/invoiceTotals');
 const Chair = require('../models/Chair');
 const SparePart = require('../models/SparePart');
 const SubAssembly = require('../models/SubAssembly');
@@ -32,6 +33,57 @@ async function generatePiNumber() {
   return `${prefix}${String(nextSeq).padStart(3, '0')}`;
 }
 
+const REQUIREMENT_MODELS = {
+  Chair,
+  SparePart,
+  'Spare Part': SparePart,
+  SubAssembly,
+  'Sub-Assembly': SubAssembly
+};
+
+const isPopulatedDoc = (value) =>
+  !!value && typeof value === 'object' && value._bsontype !== 'ObjectId' && !(value instanceof mongoose.Types.ObjectId);
+
+/**
+ * Resolves each lead requirement's item document. Older leads store the reference in
+ * chair / sparePart / subAssembly instead of item (same fallback as the lead detail page).
+ */
+async function hydrateRequirementItems(requirements = []) {
+  await Promise.all(requirements.map(async (req) => {
+    if (isPopulatedDoc(req.item)) return;
+
+    const legacy = [['chair', 'Chair'], ['sparePart', 'SparePart'], ['subAssembly', 'SubAssembly']]
+      .find(([field]) => req[field]);
+
+    if (!req.item && legacy) {
+      const [field, type] = legacy;
+      req.itemType = type;
+      req.item = await REQUIREMENT_MODELS[type].findById(req[field]).lean();
+      return;
+    }
+
+    const Model = REQUIREMENT_MODELS[req.itemType];
+    if (req.item && Model) {
+      req.item = (await Model.findById(req.item).lean()) || req.item;
+    }
+  }));
+  return requirements;
+}
+
+function requirementDisplayName(req) {
+  const item = isPopulatedDoc(req.item) ? req.item : {};
+  return req.itemType === 'Chair'
+    ? (item.modelName || item.name || 'Chair')
+    : (item.name || item.partName || item.title || 'Item');
+}
+
+function requirementColorName(req) {
+  const item = isPopulatedDoc(req.item) ? req.item : {};
+  if (req.itemType !== 'Chair' || !req.colorId || !Array.isArray(item.colors)) return '';
+  const color = item.colors.find(c => String(c._id) === String(req.colorId));
+  return color ? color.name : '';
+}
+
 exports.createForm = async (req, res) => {
   const leadId = req.params.id;
 
@@ -45,6 +97,13 @@ exports.createForm = async (req, res) => {
     .lean();
 
   if (!lead) return res.status(404).send('Lead not found');
+
+  await hydrateRequirementItems(lead.normalizedRequirements);
+  lead.normalizedRequirements = (lead.normalizedRequirements || []).map(r => ({
+    ...r,
+    displayName: requirementDisplayName(r),
+    colorName: requirementColorName(r)
+  }));
 
   res.render('pi/create', {
     lead,
@@ -66,17 +125,14 @@ exports.create = async (req, res) => {
       return res.status(400).send('No requirements found');
     }
 
+    await hydrateRequirementItems(lead.normalizedRequirements);
+
     const piNumber = await generatePiNumber();
 
-    const COMPANY_STATE = 'Maharashtra';
     const gstEnabled = !!req.body.gstEnabled;
     const sameAsBilling = !!req.body.sameAsBilling;
 
-    const billingState = (req.body.billing?.state || '').trim();
-
-    const gstType = gstEnabled
-      ? (billingState === COMPANY_STATE ? 'CGST_SGST' : 'IGST')
-      : 'NONE';
+    const gstType = resolveGstType(gstEnabled, req.body.billing?.state);
 
     const shippingAddress = sameAsBilling
       ? req.body.billing
@@ -84,23 +140,13 @@ exports.create = async (req, res) => {
 
     // Support for Chair, SparePart, and SubAssembly items
     const items = lead.normalizedRequirements.map(r => {
-      const isChair = r.itemType === 'Chair';
-      const populatedItem = r.item || {};
-
-      let colorName = '-';
-      if (isChair && populatedItem.colors && r.colorId) {
-        const color = populatedItem.colors.find(
-          c => c._id.toString() === r.colorId.toString()
-        );
-        if (color) colorName = color.name;
-      }
-
-      const modelOrName = populatedItem.modelName || populatedItem.partName || populatedItem.name || 'Item';
+      const populatedItem = isPopulatedDoc(r.item) ? r.item : {};
+      const colorName = requirementColorName(r) || '-';
 
       return {
-        itemType: r.itemType || 'Chair',
-        item: r.item?._id || r.item,
-        chairModel: modelOrName,
+        itemType: r.itemType === 'Spare Part' ? 'SparePart' : (r.itemType === 'Sub-Assembly' ? 'SubAssembly' : (r.itemType || 'Chair')),
+        item: populatedItem._id || r.item,
+        chairModel: requirementDisplayName(r),
         hsnCode: populatedItem.hsnCode || '94036000',
         colorId: r.colorId || null,
         colorName,
@@ -110,23 +156,7 @@ exports.create = async (req, res) => {
       };
     });
 
-    const taxableAmount = items.reduce(
-      (sum, i) => sum + (i.unitPrice * i.quantity),
-      0
-    );
-
-    const gstBreakup = { igst: 0, cgst: 0, sgst: 0 };
-
-    if (gstEnabled) {
-      if (gstType === 'IGST') {
-        gstBreakup.igst = taxableAmount * 0.18;
-      } else {
-        gstBreakup.cgst = taxableAmount * 0.09;
-        gstBreakup.sgst = taxableAmount * 0.09;
-      }
-    }
-
-    const gstAmount = gstBreakup.igst + gstBreakup.cgst + gstBreakup.sgst;
+    const totals = computeInvoiceTotals(items, { gstType, ...parseDiscountInput(req.body) });
 
     const pi = await ProformaInvoice.create({
       lead: lead._id,
@@ -135,11 +165,8 @@ exports.create = async (req, res) => {
       shippingAddress,
       gstEnabled,
       gstType,
-      gstBreakup,
       items,
-      taxableAmount,
-      gstAmount,
-      grandTotal: taxableAmount + gstAmount,
+      ...totals,
       poNumber: req.body.poNumber,
       paymentMode: req.body.paymentMode,
       estimatedDelivery: req.body.estimatedDelivery,
@@ -444,43 +471,14 @@ exports.update = async (req, res) => {
     /* ===============================
     GST LOGIC (RECALCULATED)
     =============================== */
-    const COMPANY_STATE = 'Maharashtra';
     const gstEnabled = !!req.body.gstEnabled;
     pi.gstEnabled = gstEnabled;
-
-    const billingState = (req.body.billing?.state || '').trim();
-
-    pi.gstType = gstEnabled
-      ? billingState === COMPANY_STATE
-        ? 'CGST_SGST'
-        : 'IGST'
-      : 'NONE';
+    pi.gstType = resolveGstType(gstEnabled, req.body.billing?.state);
 
     /* ===============================
-    RE-CALCULATE TOTALS
+    RE-CALCULATE TOTALS (discount before GST)
     =============================== */
-    const taxableAmount = pi.items.reduce(
-      (sum, i) => sum + (i.unitPrice * i.quantity),
-      0
-    );
-
-    const gstBreakup = { igst: 0, cgst: 0, sgst: 0 };
-
-    if (gstEnabled) {
-      if (pi.gstType === 'IGST') {
-        gstBreakup.igst = taxableAmount * 0.18;
-      } else if (pi.gstType === 'CGST_SGST') {
-        gstBreakup.cgst = taxableAmount * 0.09;
-        gstBreakup.sgst = taxableAmount * 0.09;
-      }
-    }
-
-    const gstAmount = gstBreakup.igst + gstBreakup.cgst + gstBreakup.sgst;
-
-    pi.taxableAmount = taxableAmount;
-    pi.gstBreakup = gstBreakup;
-    pi.gstAmount = gstAmount;
-    pi.grandTotal = taxableAmount + gstAmount;
+    Object.assign(pi, computeInvoiceTotals(pi.items, { gstType: pi.gstType, ...parseDiscountInput(req.body) }));
 
     /* ===============================
     META FIELDS

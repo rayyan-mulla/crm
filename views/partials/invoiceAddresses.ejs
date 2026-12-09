@@ -1,0 +1,102 @@
+<%
+  // Params: doc (PI / Tax Invoice or null on create), sameAsBilling (boolean)
+  const b = (typeof doc !== 'undefined' && doc && doc.billingAddress) || {};
+  const s = (typeof doc !== 'undefined' && doc && doc.shippingAddress) || {};
+  const shipSame = typeof sameAsBilling !== 'undefined' ? !!sameAsBilling : false;
+%>
+<!-- BILLING ADDRESS -->
+<div class="card shadow-sm p-3 mb-4">
+  <div class="card-header bg-white border-0">
+    <h5 class="mb-0">Billing Address</h5>
+  </div>
+
+  <div class="card-body">
+    <div class="row g-3">
+      <div class="col-md-6 col-lg-3">
+        <label class="form-label text-muted small fw-semibold">Billing Name</label>
+        <input class="form-control" name="billing[name]" value="<%= b.name || '' %>" required>
+      </div>
+
+      <div class="col-md-6 col-lg-3">
+        <label class="form-label text-muted small fw-semibold">Email Address</label>
+        <input type="email" class="form-control" name="billing[email]" value="<%= b.email || '' %>" placeholder="customer@email.com">
+      </div>
+
+      <div class="col-md-6 col-lg-3">
+        <label class="form-label text-muted small fw-semibold">Phone Number</label>
+        <input class="form-control" name="billing[phone]" value="<%= b.phone || '' %>" placeholder="10-digit mobile number" pattern="[0-9]{10}">
+      </div>
+
+      <div class="col-md-6 col-lg-3">
+        <label class="form-label text-muted small fw-semibold">GSTIN</label>
+        <input class="form-control" name="billing[gstin]" value="<%= b.gstin || '' %>" placeholder="Optional">
+      </div>
+
+      <div class="col-12">
+        <label class="form-label text-muted small fw-semibold">Address Line</label>
+        <input class="form-control" name="billing[line1]" value="<%= b.line1 || '' %>" required>
+      </div>
+
+      <div class="col-md-4">
+        <label class="form-label text-muted small fw-semibold">City</label>
+        <input class="form-control" name="billing[city]" value="<%= b.city || '' %>" required>
+      </div>
+
+      <div class="col-md-4">
+        <label class="form-label text-muted small fw-semibold">State</label>
+        <input class="form-control" name="billing[state]" value="<%= b.state || '' %>" required>
+      </div>
+
+      <div class="col-md-4">
+        <label class="form-label text-muted small fw-semibold">Pincode</label>
+        <input class="form-control" name="billing[pincode]" value="<%= b.pincode || '' %>">
+      </div>
+    </div>
+
+    <div class="form-check mt-3 mb-0">
+      <input class="form-check-input" type="checkbox" id="sameAsBilling" name="sameAsBilling" value="true" <%= shipSame ? 'checked' : '' %>>
+      <label class="form-check-label" for="sameAsBilling">Shipping address is the same as billing address</label>
+    </div>
+  </div>
+</div>
+
+<!-- SHIPPING ADDRESS (hidden when same as billing) -->
+<div class="card shadow-sm p-3 mb-4" id="shippingSection"<% if (shipSame) { %> style="display: none;"<% } %>>
+  <div class="card-header bg-white border-0">
+    <h5 class="mb-0">Shipping Address</h5>
+  </div>
+
+  <div class="card-body">
+    <div class="row g-3">
+      <div class="col-md-6">
+        <label class="form-label text-muted small fw-semibold">Shipping Name</label>
+        <input class="form-control" name="shipping[name]" value="<%= s.name || '' %>" required>
+      </div>
+
+      <div class="col-md-6">
+        <label class="form-label text-muted small fw-semibold">Phone Number</label>
+        <input class="form-control" name="shipping[phone]" value="<%= s.phone || '' %>" placeholder="10-digit mobile number" pattern="[0-9]{10}">
+      </div>
+
+      <div class="col-12">
+        <label class="form-label text-muted small fw-semibold">Address Line</label>
+        <input class="form-control" name="shipping[line1]" value="<%= s.line1 || '' %>" required>
+      </div>
+
+      <div class="col-md-4">
+        <label class="form-label text-muted small fw-semibold">City</label>
+        <input class="form-control" name="shipping[city]" value="<%= s.city || '' %>" required>
+      </div>
+
+      <div class="col-md-4">
+        <label class="form-label text-muted small fw-semibold">State</label>
+        <input class="form-control" name="shipping[state]" value="<%= s.state || '' %>" required>
+      </div>
+
+      <div class="col-md-4">
+        <label class="form-label text-muted small fw-semibold">Pincode</label>
+        <input class="form-control" name="shipping[pincode]" value="<%= s.pincode || '' %>">
+      </div>
+    </div>
+  </div>
+</div>

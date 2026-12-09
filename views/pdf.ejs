@@ -597,11 +597,29 @@
       </tr>
     </table>
   <% } else { %>
+    <%
+      const invoiceDiscount = Number(pi.discountAmount) || 0;
+      const invoiceSubTotal = Number(pi.subTotal ?? pi.taxableAmount) || 0;
+      const discountLabel = pi.discountType === 'PERCENT'
+        ? `Discount @${Number(pi.discountValue).toLocaleString('en-IN', { maximumFractionDigits: 2 })}%`
+        : 'Discount';
+    %>
     <table class="section">
       <tr>
         <td class="text-right text-bold">Sub Total</td>
-        <td class="text-right">₹<%= pi.taxableAmount.toFixed(2) %></td>
+        <td class="text-right">₹<%= invoiceSubTotal.toFixed(2) %></td>
       </tr>
+
+      <% if (invoiceDiscount > 0) { %>
+        <tr>
+          <td class="text-right"><%= discountLabel %></td>
+          <td class="text-right">- ₹<%= invoiceDiscount.toFixed(2) %></td>
+        </tr>
+        <tr>
+          <td class="text-right text-bold">Taxable Amount</td>
+          <td class="text-right">₹<%= Number(pi.taxableAmount).toFixed(2) %></td>
+        </tr>
+      <% } %>
 
       <% if (pi.gstType === 'IGST') { %>
         <tr>

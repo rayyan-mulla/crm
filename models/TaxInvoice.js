@@ -92,6 +92,18 @@ const TaxInvoiceSchema = new mongoose.Schema({
 
   items: [TaxInvoiceItemSchema],
 
+  // Item total before discount (older records only have taxableAmount)
+  subTotal: Number,
+
+  // Discount is applied before GST: taxableAmount = subTotal - discountAmount
+  discountType: {
+    type: String,
+    enum: ['NONE', 'PERCENT', 'AMOUNT'],
+    default: 'NONE'
+  },
+  discountValue: { type: Number, default: 0, min: 0 },
+  discountAmount: { type: Number, default: 0, min: 0 },
+
   taxableAmount: Number,
   gstAmount: Number,
   grandTotal: Number,

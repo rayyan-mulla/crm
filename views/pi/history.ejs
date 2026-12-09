@@ -98,6 +98,9 @@
 
                   <td class="text-end">
                     ₹<%= pi.taxableAmount.toLocaleString('en-IN') %>
+                    <% if (Number(pi.discountAmount) > 0) { %>
+                      <small class="d-block text-danger">Disc. ₹<%= Number(pi.discountAmount).toLocaleString('en-IN') %><%= pi.discountType === 'PERCENT' ? ` (${pi.discountValue}%)` : '' %></small>
+                    <% } %>
                   </td>
 
                   <td class="text-end">

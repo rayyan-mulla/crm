@@ -97,6 +97,9 @@
 
                 <td class="text-end">
                   ₹<%= inv.taxableAmount.toLocaleString('en-IN') %>
+                  <% if (Number(inv.discountAmount) > 0) { %>
+                    <small class="d-block text-danger">Disc. ₹<%= Number(inv.discountAmount).toLocaleString('en-IN') %><%= inv.discountType === 'PERCENT' ? ` (${inv.discountValue}%)` : '' %></small>
+                  <% } %>
                 </td>
 
                 <td class="text-end">

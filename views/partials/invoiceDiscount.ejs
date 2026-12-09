@@ -1,0 +1,154 @@
+<%
+  // Params: gstEnabled, discountType, discountValue, subTotal (only when the form has no editable item rows)
+  const gstOn = typeof gstEnabled !== 'undefined' ? !!gstEnabled : true;
+  const dType = (typeof discountType !== 'undefined' && ['PERCENT', 'AMOUNT'].includes(discountType)) ? discountType : 'NONE';
+  const dValue = (typeof discountValue !== 'undefined' && Number(discountValue) > 0) ? discountValue : '';
+  const fixedSubTotal = (typeof subTotal !== 'undefined' && subTotal !== null) ? Number(subTotal) || 0 : null;
+  const discountOptions = [
+    { value: 'NONE', label: 'No discount' },
+    { value: 'PERCENT', label: 'Percentage (%)' },
+    { value: 'AMOUNT', label: 'Flat amount (₹)' }
+  ];
+%>
+<!-- PRICING & TOTALS -->
+<div class="card shadow-sm p-3 mb-4" id="discountSection"<% if (fixedSubTotal !== null) { %> data-subtotal="<%= fixedSubTotal %>"<% } %>>
+  <div class="card-header bg-white border-0 d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <h5 class="mb-0">Pricing &amp; Totals</h5>
+    <div class="form-check mb-0">
+      <input class="form-check-input" type="checkbox" id="gstEnabled" name="gstEnabled" value="true" <%= gstOn ? 'checked' : '' %>>
+      <label class="form-check-label" for="gstEnabled">GST Applicable (18%)</label>
+    </div>
+  </div>
+
+  <div class="card-body">
+    <div class="row g-4">
+
+      <!-- Discount input -->
+      <div class="col-lg-6">
+        <div class="row g-3">
+          <div class="col-sm-5">
+            <label class="form-label text-muted small fw-semibold" for="discountType">Discount Type</label>
+            <select name="discountType" id="discountType" class="form-select">
+              <% discountOptions.forEach(opt => { %>
+                <option value="<%= opt.value %>" <%= dType === opt.value ? 'selected' : '' %>><%= opt.label %></option>
+              <% }) %>
+            </select>
+          </div>
+
+          <div class="col-sm-7">
+            <label class="form-label text-muted small fw-semibold" for="discountValue">Discount Value</label>
+            <div class="input-group">
+              <span class="input-group-text" id="discountUnit"><%= dType === 'PERCENT' ? '%' : '₹' %></span>
+              <input
+                type="number"
+                name="discountValue"
+                id="discountValue"
+                class="form-control"
+                min="0"
+                step="0.01"
+                placeholder="<%= dType === 'NONE' ? 'Select a discount type' : '0' %>"
+                value="<%= dValue %>"
+                <%= dType === 'NONE' ? 'disabled' : '' %>>
+            </div>
+          </div>
+        </div>
+
+        <div class="alert alert-light border small d-flex align-items-center gap-2 mt-3 mb-0 py-2">
+          <i class="bi bi-info-circle text-primary"></i>
+          <span>The discount is applied on the item total before GST is calculated.</span>
+        </div>
+      </div>
+
+      <!-- Totals -->
+      <div class="col-lg-6">
+        <div class="border rounded p-3">
+          <div class="d-flex justify-content-between py-1">
+            <span class="text-muted">Sub Total</span>
+            <span class="fw-semibold" data-summary="subTotal">₹0.00</span>
+          </div>
+          <div class="d-flex justify-content-between py-1 text-danger" data-row="discount">
+            <span data-summary="discountLabel">Discount</span>
+            <span class="fw-semibold" data-summary="discount">− ₹0.00</span>
+          </div>
+          <div class="d-flex justify-content-between py-1 border-top mt-1 pt-2">
+            <span class="text-muted">Taxable Amount</span>
+            <span class="fw-semibold" data-summary="taxable">₹0.00</span>
+          </div>
+          <div class="d-flex justify-content-between py-1">
+            <span class="text-muted" data-summary="gstLabel">GST @18%</span>
+            <span class="fw-semibold" data-summary="gst">₹0.00</span>
+          </div>
+          <div class="d-flex justify-content-between align-items-center border-top mt-2 pt-2">
+            <span class="fw-semibold">Grand Total</span>
+            <span class="fs-5 fw-bold text-primary" data-summary="grand">₹0.00</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script>
+  (function () {
+    const section = document.getElementById('discountSection');
+    const typeSelect = document.getElementById('discountType');
+    const valueInput = document.getElementById('discountValue');
+    const unit = document.getElementById('discountUnit');
+    const gstCheckbox = document.getElementById('gstEnabled');
+    const fmt = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+    const set = (key, text) => { section.querySelector(`[data-summary="${key}"]`).textContent = text; };
+
+    function currentType() {
+      return typeSelect.value || 'NONE';
+    }
+
+    function currentSubTotal() {
+      if (section.dataset.subtotal !== undefined) return Number(section.dataset.subtotal) || 0;
+      let total = 0;
+      document.querySelectorAll('.item-card').forEach(card => {
+        total += (Number(card.querySelector('.qty')?.value) || 0) * (Number(card.querySelector('.unitPrice')?.value) || 0);
+      });
+      return total;
+    }
+
+    function update() {
+      const subTotal = currentSubTotal();
+      const type = currentType();
+
+      valueInput.disabled = type === 'NONE';
+      unit.textContent = type === 'PERCENT' ? '%' : '₹';
+      valueInput.max = type === 'PERCENT' ? '100' : String(round2(subTotal));
+      valueInput.placeholder = type === 'NONE' ? 'Select a discount type' : (type === 'PERCENT' ? 'e.g. 10' : 'e.g. 500');
+
+      const value = Math.max(Number(valueInput.value) || 0, 0);
+      let discount = 0;
+      if (type === 'PERCENT') discount = subTotal * Math.min(value, 100) / 100;
+      if (type === 'AMOUNT') discount = value;
+      discount = round2(Math.min(discount, subTotal));
+
+      const taxable = subTotal - discount;
+      const gstOn = gstCheckbox && gstCheckbox.checked;
+      const gst = gstOn ? taxable * 0.18 : 0;
+      const billingState = (document.querySelector('input[name="billing[state]"]')?.value || '').trim();
+
+      section.querySelector('[data-row="discount"]').classList.toggle('d-none', discount <= 0);
+      set('subTotal', fmt(subTotal));
+      set('discountLabel', type === 'PERCENT' ? `Discount (${Math.min(value, 100)}%)` : 'Discount');
+      set('discount', '− ' + fmt(discount));
+      set('taxable', fmt(taxable));
+      set('gstLabel', !gstOn ? 'GST (not applicable)' : (billingState === 'Maharashtra' ? 'CGST 9% + SGST 9%' : 'IGST @18%'));
+      set('gst', fmt(gst));
+      set('grand', fmt(taxable + gst));
+    }
+
+    document.addEventListener('input', update);
+    document.addEventListener('change', update);
+    // Item rows can be added/removed with a click; recalculate after the DOM updates
+    document.addEventListener('click', (e) => {
+      if (e.target.closest('.remove-row, #addRow')) setTimeout(update, 0);
+    });
+    update();
+  })();
+</script>

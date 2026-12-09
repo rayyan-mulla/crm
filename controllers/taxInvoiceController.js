@@ -1,6 +1,7 @@
 const Lead = require('../models/Lead');
 const ProformaInvoice = require('../models/ProformaInvoice');
 const TaxInvoice = require('../models/TaxInvoice');
+const { parseDiscountInput, resolveGstType, computeInvoiceTotals } = require('../utils/invoiceTotals');
 const Chair = require('../models/Chair');
 const SparePart = require('../models/SparePart');
 const SubAssembly = require('../models/SubAssembly');
@@ -93,6 +94,10 @@ exports.generateFromPI = async (req, res) => {
       gstBreakup: pi.gstBreakup,
 
       items: pi.items,
+      subTotal: pi.subTotal ?? pi.taxableAmount,
+      discountType: pi.discountType || 'NONE',
+      discountValue: pi.discountValue || 0,
+      discountAmount: pi.discountAmount || 0,
       taxableAmount: pi.taxableAmount,
       gstAmount: pi.gstAmount,
       grandTotal: pi.grandTotal,
@@ -386,39 +391,12 @@ exports.update = async (req, res) => {
     await updateStockForItems(invoice.items, 'deduct');
 
     // 3. Financial Recalculation Engine
-    const COMPANY_STATE = 'Maharashtra';
     const gstEnabled = !!req.body.gstEnabled;
     invoice.gstEnabled = gstEnabled;
+    invoice.gstType = resolveGstType(gstEnabled, req.body.billing?.state);
 
-    const billingState = (req.body.billing?.state || '').trim();
-    invoice.gstType = gstEnabled
-      ? billingState === COMPANY_STATE
-        ? 'CGST_SGST'
-        : 'IGST'
-      : 'NONE';
-
-    const taxableAmount = invoice.items.reduce(
-      (sum, i) => sum + (i.unitPrice * i.quantity),
-      0
-    );
-
-    const gstBreakup = { igst: 0, cgst: 0, sgst: 0 };
-
-    if (gstEnabled) {
-      if (invoice.gstType === 'IGST') {
-        gstBreakup.igst = taxableAmount * 0.18;
-      } else if (invoice.gstType === 'CGST_SGST') {
-        gstBreakup.cgst = taxableAmount * 0.09;
-        gstBreakup.sgst = taxableAmount * 0.09;
-      }
-    }
-
-    const gstAmount = gstBreakup.igst + gstBreakup.cgst + gstBreakup.sgst;
-
-    invoice.taxableAmount = taxableAmount;
-    invoice.gstBreakup = gstBreakup;
-    invoice.gstAmount = gstAmount;
-    invoice.grandTotal = taxableAmount + gstAmount;
+    // Discount is applied before GST
+    Object.assign(invoice, computeInvoiceTotals(invoice.items, { gstType: invoice.gstType, ...parseDiscountInput(req.body) }));
 
     // 4. Logistics & Overheads Data Capture
     invoice.shippingCost = Number(req.body.shippingCost || 0);
