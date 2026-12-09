@@ -6,7 +6,7 @@ const SparePartSchema = new mongoose.Schema({
   hsnCode: { type: String, trim: true, default: '94036000' },
 
   category: { type: mongoose.Schema.Types.ObjectId, ref: 'SparePartCategory' },
-  unit: { type: String, default: 'pcs' },
+  unit: { type: String, default: 'numbers' },
 
   baseCost: { type: Number, required: true, min: 0 },
   gstApplicable: { type: Boolean, default: false },
