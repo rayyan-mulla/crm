@@ -323,7 +323,7 @@
           let categoryBadgeClass = 'bg-dark';
 
           if (isChair) {
-            categoryLabel = 'Chair';
+            categoryLabel = 'Product';
             categoryBadgeClass = 'bg-primary';
           } else if (req.itemType === 'SubAssembly' || req.itemType === 'Sub-Assembly') {
             categoryLabel = 'Sub Assembly';
@@ -341,7 +341,7 @@
 
           // 3. Robust Name Extraction
           const itemName = isChair 
-            ? (item.modelName || item.name || 'Chair') 
+            ? (item.modelName || item.name || 'Product') 
             : (item.name || item.partName || item.title || req.itemName || req.itemType || 'Item');
 
           const colorName = color ? color.name : null;

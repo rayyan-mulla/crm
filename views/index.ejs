@@ -202,16 +202,16 @@
     </div>
   </div>
 
-  <!-- Charts Row 2: Chairs by User + Revenue by User -->
+  <!-- Charts Row 2: Products by User + Revenue by User -->
   <div class="row g-4 mb-4">
     <div class="col-md-6">
       <div class="card shadow-sm chart-container">
         <div class="card-body">
-          <h5>Chairs Sold by User</h5>
+          <h5>Products Sold by User</h5>
           <% if (charts.chairsByUser.data.length) { %>
             <div class="chart-wrapper"><canvas id="chairsByUserChart"></canvas></div>
           <% } else { %>
-            <div class="alert alert-light">No chair sales yet</div>
+            <div class="alert alert-light">No product sales yet</div>
           <% } %>
         </div>
       </div>
@@ -231,12 +231,12 @@
     </div>
   </div>
 
-  <!-- Charts Row 3: Chairs by Model -->
+  <!-- Charts Row 3: Products by Model -->
   <div class="row g-4 mb-4">
     <div class="col-md-6">
       <div class="card shadow-sm chart-container">
         <div class="card-body">
-          <h5>Chairs Sold by Model</h5>
+          <h5>Products Sold by Model</h5>
           <% if (charts.chairsByModel.data.length) { %>
             <div class="chart-wrapper doughnut"><canvas id="chairsByModelChart"></canvas></div>
           <% } else { %>
@@ -252,7 +252,7 @@
     <div class="col-12">
       <div class="card shadow-sm chart-container">
         <div class="card-body">
-          <h5>Monthly Chairs Sold & Revenue</h5>
+          <h5>Monthly Products Sold & Revenue</h5>
           <% if (charts.monthlyTrend.labels.length) { %>
             <div class="chart-wrapper"><canvas id="monthlyTrendChart"></canvas></div>
           <% } else { %>
@@ -465,7 +465,7 @@
       type: 'bar',
       data: {
         labels: <%- JSON.stringify(charts.chairsByUser.labels) %>,
-        datasets: [{ label: 'Chairs Sold', data: <%- JSON.stringify(charts.chairsByUser.data) %>, backgroundColor: '#20c997' }]
+        datasets: [{ label: 'Products Sold', data: <%- JSON.stringify(charts.chairsByUser.data) %>, backgroundColor: '#20c997' }]
       },
       options: { scales: { y: { beginAtZero: true } } }
     });
@@ -499,7 +499,7 @@
         labels: <%- JSON.stringify(charts.monthlyTrend.labels) %>,
         datasets: [
           {
-            label: 'Chairs Sold',
+            label: 'Products Sold',
             data: <%- JSON.stringify(charts.monthlyTrend.chairs) %>,
             borderColor: '#20c997',
             backgroundColor: '#20c99733',
@@ -520,7 +520,7 @@
         responsive: true,
         maintainAspectRatio: false,
         scales: {
-          y: { beginAtZero: true, title: { display: true, text: 'Chairs Sold' } },
+          y: { beginAtZero: true, title: { display: true, text: 'Products Sold' } },
           y1: {
             beginAtZero: true,
             position: 'right',

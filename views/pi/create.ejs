@@ -13,13 +13,13 @@
 <%- include('../partials/navbar', { user, activePage }) %>
 
 <%
-  const typeLabels = { Chair: 'Chair', SparePart: 'Spare Part', 'Spare Part': 'Spare Part', SubAssembly: 'Sub-Assembly', 'Sub-Assembly': 'Sub-Assembly' };
+  const typeLabels = { Chair: 'Product', SparePart: 'Spare Part', 'Spare Part': 'Spare Part', SubAssembly: 'Sub-Assembly', 'Sub-Assembly': 'Sub-Assembly' };
   const requirements = (lead.normalizedRequirements || []).map(r => {
     const quantity = Number(r.quantity) || 0;
     const unitPrice = Number(r.unitPrice) || 0;
     return {
       name: r.displayName || 'Item',
-      type: typeLabels[r.itemType] || r.itemType || 'Chair',
+      type: typeLabels[r.itemType] || r.itemType || 'Product',
       colorName: r.colorName || '',
       quantity,
       unitPrice,

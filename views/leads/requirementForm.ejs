@@ -86,7 +86,7 @@
                   <label class="form-label">Type</label>
                   <select class="form-select itemType" name="<%= mode === 'edit' ? 'itemType' : `items[${index}][itemType]` %>">
                     <option value="SubAssembly" <%= item.itemType === 'SubAssembly' ? 'selected' : '' %>>Sub-Assembly</option>
-                    <option value="Chair" <%= item.itemType === 'Chair' ? 'selected' : '' %>>Chair</option>
+                    <option value="Chair" <%= item.itemType === 'Chair' ? 'selected' : '' %>>Product</option>
                     <option value="SparePart" <%= item.itemType === 'SparePart' ? 'selected' : '' %>>Spare Part</option>
                   </select>
                 </div>
@@ -123,7 +123,7 @@
                 <div class="col-md-2 chairWrapper <%= item.itemType === 'Chair' ? '' : 'd-none' %>">
                   <label class="form-label">Item</label>
                   <select class="form-select chairSelect" name="<%= mode === 'edit' ? 'chair' : `items[${index}][chair]` %>">
-                    <option value="">Select Chair</option>
+                    <option value="">Select Product</option>
                     <% const selectedChairId = (item.chair?._id || item.chair || item.item?._id || item.item)?.toString(); %>
                     <% chairs.forEach(c => { %>
                       <option value="<%= c._id %>" data-colors='<%- JSON.stringify(c.colors || []) %>' <%= selectedChairId === c._id.toString() ? 'selected' : '' %>>

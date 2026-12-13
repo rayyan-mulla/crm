@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Product - <%= product.modelName %></title>
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
+
+  <style>
+    .summary-card { height: 100%; }
+    .summary-label { font-size: 0.8rem; color: #6c757d; }
+    .summary-value { font-size: 1.25rem; font-weight: 700; }
+    .table th { white-space: nowrap; }
+  </style>
+</head>
+
+<body>
+<%- include('../partials/navbar', { user, activePage }) %>
+
+<%
+  const money = (value) => '₹' + Number(value || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const formatDate = (value, includeTime = false) => {
+    if (!value) return '-';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '-';
+    return date.toLocaleString('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      ...(includeTime ? { hour: '2-digit', minute: '2-digit', hour12: true } : {})
+    }).replace(' am', ' AM').replace(' pm', ' PM');
+  };
+  const stockBadge = (n) => (n <= 0 ? 'bg-danger' : (n < 10 ? 'bg-warning text-dark' : 'bg-success'));
+
+  const colors = product.colors || [];
+  const components = product.components || [];
+  const prices = colors.map(c => Number(c.finalPrice || c.basePrice) || 0);
+  const minPrice = prices.length ? Math.min(...prices) : 0;
+  const maxPrice = prices.length ? Math.max(...prices) : 0;
+  const totalStock = colors.reduce((sum, c) => sum + (Number(c.stock) || 0), 0);
+  const activeColors = colors.filter(c => c.isActive !== false).length;
+  const productionStatusClass = { DRAFT: 'bg-warning text-dark', COMPLETED: 'bg-success', CANCELLED: 'bg-danger' };
+%>
+
+<div class="container py-5">
+
+  <!-- HEADER -->
+  <div class="card shadow-sm mb-4">
+    <div class="card-body">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+          <h4 class="mb-1"><%= product.modelName %></h4>
+          <div class="text-muted small">Product Details</div>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <span class="badge <%= product.isActive ? 'bg-success' : 'bg-secondary' %>">
+            <%= product.isActive ? 'Active' : 'Inactive' %>
+          </span>
+          <a href="/production/products/<%= product._id %>/edit" class="btn btn-sm btn-primary">Edit Product</a>
+        </div>
+      </div>
+
+      <hr>
+
+      <div class="row g-3">
+        <div class="col-6 col-lg-3">
+          <small class="text-muted d-block mb-1">Category</small>
+          <% if (product.category) { %>
+            <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle"><%= product.category.name %></span>
+          <% } else { %>
+            <span>-</span>
+          <% } %>
+        </div>
+        <div class="col-6 col-lg-3">
+          <small class="text-muted d-block mb-1">HSN Code</small>
+          <span class="badge bg-light text-dark border"><%= product.hsnCode || '94036000' %></span>
+        </div>
+        <div class="col-6 col-lg-3">
+          <small class="text-muted d-block mb-1">Created At</small>
+          <div><%= formatDate(product.createdAt, true) %></div>
+        </div>
+        <div class="col-6 col-lg-3">
+          <small class="text-muted d-block mb-1">Updated At</small>
+          <div><%= formatDate(product.updatedAt, true) %></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SUMMARY CARDS -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+      <div class="card shadow-sm summary-card">
+        <div class="card-body">
+          <div class="summary-label">Total Stock</div>
+          <div class="summary-value <%= totalStock <= 0 ? 'text-danger' : (totalStock < 10 ? 'text-warning' : 'text-success') %>"><%= totalStock %></div>
+          <small class="text-muted">Across <%= colors.length %> color(s), <%= activeColors %> active</small>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="card shadow-sm summary-card">
+        <div class="card-body">
+          <div class="summary-label">Price Range</div>
+          <div class="summary-value"><%= colors.length ? (minPrice === maxPrice ? money(minPrice) : money(minPrice) + ' – ' + money(maxPrice)) : '-' %></div>
+          <small class="text-muted">Final price incl. GST where applicable</small>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="card shadow-sm summary-card">
+        <div class="card-body">
+          <div class="summary-label">Components</div>
+          <div class="summary-value"><%= components.length %></div>
+          <small class="text-muted">Items in bill of materials</small>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="card shadow-sm summary-card">
+        <div class="card-body">
+          <div class="summary-label">Units Sold</div>
+          <div class="summary-value text-primary"><%= unitsSold %></div>
+          <small class="text-muted"><%= money(salesAmount) %> invoiced (before GST)</small>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- COLORS & PRICING -->
+  <div class="card shadow-sm mb-4">
+    <div class="card-body">
+      <h5 class="mb-3">Colors &amp; Pricing</h5>
+      <% if (colors.length) { %>
+        <div class="table-responsive">
+          <table class="table table-sm table-hover align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Color</th>
+                <th class="text-end">Base Price</th>
+                <th class="text-center">GST</th>
+                <th class="text-end">Final Price</th>
+                <th class="text-end">Stock</th>
+                <th class="text-center">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% colors.forEach(col => { const st = Number(col.stock) || 0; %>
+                <tr>
+                  <td class="fw-semibold"><%= col.name %></td>
+                  <td class="text-end"><%= money(col.basePrice) %></td>
+                  <td class="text-center"><%= col.gstApplicable ? '18%' : '—' %></td>
+                  <td class="text-end fw-semibold"><%= money(col.finalPrice || col.basePrice) %></td>
+                  <td class="text-end"><span class="badge <%= stockBadge(st) %>"><%= st %></span></td>
+                  <td class="text-center">
+                    <span class="badge <%= col.isActive === false ? 'bg-secondary' : 'bg-success' %>"><%= col.isActive === false ? 'Inactive' : 'Active' %></span>
+                  </td>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        </div>
+      <% } else { %>
+        <p class="text-muted mb-0">No colors added for this product.</p>
+      <% } %>
+    </div>
+  </div>
+
+  <!-- COMPONENTS (BOM) -->
+  <div class="card shadow-sm mb-4">
+    <div class="card-body">
+      <h5 class="mb-3">Components <small class="text-muted fw-normal">(Bill of Materials)</small></h5>
+      <% if (components.length) { %>
+        <div class="table-responsive">
+          <table class="table table-sm table-hover align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>#</th>
+                <th>Component</th>
+                <th>Type</th>
+                <th class="text-end">Qty per Unit</th>
+                <th class="text-end">Component Stock</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% components.forEach((c, i) => {
+                   const isSub = c.componentType === 'subAssembly';
+                   const name = c.item?.partName || c.item?.name || 'Unknown component';
+                   const href = c.item?._id ? (isSub ? `/production/sub-assemblies/${c.item._id}/edit` : `/raw-materials/spare-parts/${c.item._id}/edit`) : null;
+                   const compStock = Number(c.item?.stock) || 0;
+              %>
+                <tr>
+                  <td><%= i + 1 %></td>
+                  <td>
+                    <% if (href) { %>
+                      <a href="<%= href %>" class="text-decoration-none fw-semibold"><%= name %></a>
+                    <% } else { %>
+                      <span class="text-muted"><%= name %></span>
+                    <% } %>
+                  </td>
+                  <td>
+                    <span class="badge <%= isSub ? 'bg-warning-subtle text-warning-emphasis' : 'bg-info-subtle text-info-emphasis' %> border">
+                      <%= isSub ? 'Sub-Assembly' : 'Spare Part' %>
+                    </span>
+                  </td>
+                  <td class="text-end"><%= c.quantity || 1 %><% if (!isSub && c.item?.unit && c.item.unit !== 'numbers') { %> <small class="text-muted"><%= c.item.unit %></small><% } %></td>
+                  <td class="text-end"><span class="badge <%= stockBadge(compStock) %>"><%= compStock %></span></td>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        </div>
+      <% } else { %>
+        <p class="text-muted mb-0">No components mapped to this product.</p>
+      <% } %>
+    </div>
+  </div>
+
+  <!-- RECENT PRODUCTIONS -->
+  <div class="card shadow-sm mb-4">
+    <div class="card-body">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="mb-0">Recent Productions</h5>
+        <a href="/production/productions/new" class="btn btn-sm btn-outline-primary">+ New Production</a>
+      </div>
+      <% if (productionRows.length) { %>
+        <div class="table-responsive">
+          <table class="table table-sm table-hover align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Production No.</th>
+                <th>Date</th>
+                <th>Type</th>
+                <th>Color</th>
+                <th class="text-end">Target</th>
+                <th class="text-end">Produced</th>
+                <th class="text-center">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% productionRows.forEach(p => { %>
+                <tr>
+                  <td><a href="/production/productions/<%= p._id %>" class="fw-semibold text-decoration-none"><%= p.productionNo %></a></td>
+                  <td><%= formatDate(p.date) %></td>
+                  <td><%= p.type || '-' %></td>
+                  <td><%= p.colorName %></td>
+                  <td class="text-end"><%= p.quantityTarget ?? '-' %></td>
+                  <td class="text-end"><%= p.quantityProduced ?? '-' %></td>
+                  <td class="text-center"><span class="badge <%= productionStatusClass[p.status] || 'bg-secondary' %>"><%= p.status || '-' %></span></td>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        </div>
+      <% } else { %>
+        <p class="text-muted mb-0">No productions recorded for this product yet.</p>
+      <% } %>
+    </div>
+  </div>
+
+  <!-- RECENT SALES -->
+  <div class="card shadow-sm mb-4">
+    <div class="card-body">
+      <h5 class="mb-3">Recent Sales <small class="text-muted fw-normal">(Tax Invoices)</small></h5>
+      <% if (salesRows.length) { %>
+        <div class="table-responsive">
+          <table class="table table-sm table-hover align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Invoice No.</th>
+                <th>Date</th>
+                <th>Customer</th>
+                <th>Color</th>
+                <th class="text-end">Qty</th>
+                <th class="text-end">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% salesRows.forEach(s => { %>
+                <tr>
+                  <td><a href="/tax-invoice/<%= s._id %>/pdf" target="_blank" class="fw-semibold text-decoration-none"><%= s.invoiceNumber %></a></td>
+                  <td><%= formatDate(s.invoiceDate) %></td>
+                  <td><%= s.customer %></td>
+                  <td><%= s.colorName %></td>
+                  <td class="text-end"><%= s.quantity %></td>
+                  <td class="text-end fw-semibold"><%= money(s.amount) %></td>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        </div>
+      <% } else { %>
+        <p class="text-muted mb-0">No invoices raised for this product yet.</p>
+      <% } %>
+    </div>
+  </div>
+
+  <!-- ACTIONS -->
+  <div class="text-end">
+    <a href="/production/products" class="btn btn-secondary me-2">Back to Products</a>
+    <a href="/production/products/<%= product._id %>/edit" class="btn btn-primary">Edit Product</a>
+  </div>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

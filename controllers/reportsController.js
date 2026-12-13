@@ -432,7 +432,7 @@ exports.exportReportsPDF = async (req, res) => {
     const grid=[
       ['Total Revenue',`₹${cleanNumber(data.summary.totalRevenue)}`],
       ['Total Profit',`₹${cleanNumber(data.summary.totalProfit)}`],
-      ['Total Chairs',cleanNumber(data.summary.totalChairs)],
+      ['Total Products',cleanNumber(data.summary.totalChairs)],
       ['Deals',cleanNumber(data.summary.totalDeals)],
       ['Avg Deal Value',`₹${Math.round(cleanNumber(data.summary.avgDealValue))}`],
       ['Avg Sell Price',`₹${Math.round(cleanNumber(data.summary.avgSellPrice))}`],
@@ -465,7 +465,7 @@ exports.exportReportsPDF = async (req, res) => {
 
       chartY += 190;
 
-      doc.font('Roboto-Bold').fontSize(10).text('Chairs Sold', 40, chartY);
+      doc.font('Roboto-Bold').fontSize(10).text('Products Sold', 40, chartY);
       doc.font('Roboto');
       doc.image(chairImage, 40, chartY + 15, { width: 200 });
 
@@ -517,7 +517,7 @@ exports.exportReportsPDF = async (req, res) => {
     doc.text('Date',startX+PAD,rowY);
     doc.text('Customer',startX+55+PAD,rowY);
     doc.text('User',startX+140+PAD,rowY);
-    doc.text('Chair',startX+210+PAD,rowY,{width:80});
+    doc.text('Product',startX+210+PAD,rowY,{width:80});
     doc.text('Qty',startX+300+PAD,rowY);
     doc.text('Sell',startX+330+PAD,rowY);
     doc.text('Cost',startX+370+PAD,rowY);

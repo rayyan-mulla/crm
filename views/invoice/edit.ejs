@@ -59,7 +59,7 @@
                   <label class="form-label text-muted small">Type</label>
                   <select class="form-select itemType" name="items[<%= index %>][itemType]">
                     <option value="SubAssembly" <%= itemType === 'SubAssembly' ? 'selected' : '' %>>Sub-Assembly</option>
-                    <option value="Chair" <%= itemType === 'Chair' ? 'selected' : '' %>>Chair</option>
+                    <option value="Chair" <%= itemType === 'Chair' ? 'selected' : '' %>>Product</option>
                     <option value="SparePart" <%= (itemType === 'SparePart' || itemType === 'Spare Part') ? 'selected' : '' %>>Spare Part</option>
                   </select>
                 </div>
@@ -78,7 +78,7 @@
                 <div class="col-md-2 chairWrapper <%= itemType === 'Chair' ? '' : 'd-none' %>">
                   <label class="form-label text-muted small">Item</label>
                   <select class="form-select chairSelect" name="items[<%= index %>][chair]" data-selected="<%= selectedItemId %>">
-                    <option value="">Select Chair</option>
+                    <option value="">Select Product</option>
                   </select>
                 </div>
 
@@ -218,7 +218,7 @@
     const chairSelect = row.querySelector('.chairSelect');
     if (!chairSelect) return;
 
-    chairSelect.innerHTML = '<option value="">Select Chair</option>';
+    chairSelect.innerHTML = '<option value="">Select Product</option>';
     chairs.forEach(c => {
       const opt = document.createElement('option');
       opt.value = c._id;

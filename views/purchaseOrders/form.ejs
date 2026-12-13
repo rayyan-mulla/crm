@@ -221,7 +221,7 @@
                     required
                   >
                     <option value="sparePart" <%= currentType === 'sparePart' ? 'selected' : '' %>>Spare Part</option>
-                    <option value="chair" <%= currentType === 'chair' ? 'selected' : '' %>>Chair</option>
+                    <option value="chair" <%= currentType === 'chair' ? 'selected' : '' %>>Product</option>
                     <option value="service" <%= currentType === 'service' ? 'selected' : '' %>>Service</option>
                   </select>
                 </div>
@@ -251,13 +251,13 @@
 
                 <!-- Chair Select Wrapper -->
                 <div class="col-md-2 chairWrapper <%= currentType === 'chair' ? '' : 'd-none' %>">
-                  <label class="form-label text-muted small">Chair</label>
+                  <label class="form-label text-muted small">Product</label>
                   <select
                     class="form-select chairSelect"
                     name="items[<%= index %>][chair]"
                     <%= isValidated ? 'disabled' : '' %>
                   >
-                    <option value="">Select Chair</option>
+                    <option value="">Select Product</option>
                     <% chairs.forEach(c => { %>
                       <option 
                         value="<%= c._id %>" 

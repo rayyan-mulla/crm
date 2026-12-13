@@ -504,7 +504,7 @@
             if (item.itemType === 'sparePart') {
               itemDisplayName = item.sparePart?.partName || item.sparePart?.name || 'Spare Part';
             } else if (item.itemType === 'chair') {
-              const chairName = item.chair?.modelName || 'Chair';
+              const chairName = item.chair?.modelName || 'Product';
               let colorName = '';
 
               if (item.chair && item.chair.colors && item.chairColor) {

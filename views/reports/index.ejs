@@ -101,7 +101,7 @@ function displaySource(source) {
       <div class="col-md-3">
         <select name="model"
           class="form-select form-select-sm">
-          <option value="">Chair Model</option>
+          <option value="">Product</option>
           <% (allModels || []).forEach(m => { %>
             <option value="<%= m %>"
               <%= query.model === m ? "selected" : "" %>>
@@ -242,7 +242,7 @@ function displaySource(source) {
     <div class="col-md-3">
       <div class="card shadow-sm text-center">
         <div class="card-body">
-          <h6>Total Chairs</h6>
+          <h6>Total Products</h6>
           <h5 class="text-warning"><%= summary.totalChairs %></h5>
         </div>
       </div>
@@ -286,7 +286,7 @@ function displaySource(source) {
     <div class="col-md-6">
       <div class="card shadow-sm chart-container">
         <div class="card-body">
-          <h6>Chairs Sold</h6>
+          <h6>Products Sold</h6>
           <div class="chart-wrapper">
             <canvas id="chairChart"></canvas>
           </div>
@@ -350,7 +350,7 @@ function displaySource(source) {
               <th>Date</th>
               <th>Customer</th>
               <th>User</th>
-              <th>Chair</th>
+              <th>Product</th>
               <th>Qty</th>
               <th>Taxable</th>
               <th>GST</th>

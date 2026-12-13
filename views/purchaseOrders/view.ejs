@@ -69,14 +69,14 @@
 
   const getItemName = (item) => {
     if (item?.itemName) return item.itemName;
-    if (item?.itemType === 'chair') return item.chair?.modelName || 'Chair';
+    if (item?.itemType === 'chair') return item.chair?.modelName || 'Product';
     if (item?.itemType === 'sparePart') return item.sparePart?.partName || 'Spare Part';
     if (item?.itemType === 'service') return item.serviceName || 'Seat Making';
     return item?.serviceName || item?.chair?.modelName || item?.sparePart?.partName || '-';
   };
 
   const getItemType = (item) => {
-    if (item?.itemType === 'chair') return 'Chair';
+    if (item?.itemType === 'chair') return 'Product';
     if (item?.itemType === 'sparePart') return 'Spare Part';
     if (item?.itemType === 'service') return 'Service';
     return item?.itemType || '-';

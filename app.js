@@ -59,7 +59,7 @@ const authRouter = require('./routes/auth');
 const usersRouter = require('./routes/users');
 const metaWebhookRouter = require('./routes/metaWebhook');
 const whatsappWebhookRoutes = require('./routes/whatsappWebhook');
-const chairsRouter = require('./routes/chairs');
+const productsRouter = require('./routes/products');
 const sparePartsRouter = require('./routes/spareParts');
 const sparePartCategoryRoutes = require('./routes/sparePartCategories');
 const taxInvoiceRoutes = require('./routes/taxInvoice');
@@ -77,7 +77,8 @@ app.use('/auth', authRouter);
 app.use('/users', usersRouter);
 app.use('/webhooks/meta', metaWebhookRouter);
 app.use('/webhooks/whatsapp', whatsappWebhookRoutes);
-app.use('/raw-materials/chairs', chairsRouter);
+// Chairs became Products (under Production); keep old links and bookmarks working
+app.use('/raw-materials/chairs', (req, res) => res.redirect(308, '/production/products' + (req.url === '/' ? '' : req.url)));
 app.use('/raw-materials/spare-parts', sparePartsRouter);
 app.use('/raw-materials/spare-part-categories', sparePartCategoryRoutes);
 app.use('/tax-invoice', taxInvoiceRoutes);
@@ -87,6 +88,7 @@ app.use('/purchasing/purchase-orders', purchaseOrderRoutes);
 app.use('/purchasing/vendor-payments', vendorPaymentRoutes);
 app.use('/production/product-categories', productCategoryRoutes);
 app.use('/production/sub-assemblies', subAssemblyRoutes);
+app.use('/production/products', productsRouter);
 app.use('/production/productions', productionRoutes);
 
 // --- Seeds at startup ---

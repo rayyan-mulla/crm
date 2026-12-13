@@ -134,7 +134,7 @@
           <li class="nav-item dropdown">
             <a
               class="nav-link dropdown-toggle
-                <%= (activePage === 'chairs' || activePage === 'spareParts' || activePage === 'sparePartCategories') ? 'active' : '' %>"
+                <%= (activePage === 'spareParts' || activePage === 'sparePartCategories') ? 'active' : '' %>"
               href="#"
               role="button"
               data-bs-toggle="dropdown"
@@ -143,15 +143,6 @@
             </a>
 
             <ul class="dropdown-menu">
-              <li>
-                <a
-                  class="dropdown-item <%= (activePage === 'chairs') ? 'active' : '' %>"
-                  href="/raw-materials/chairs"
-                >
-                  Chairs
-                </a>
-              </li>
-
               <li>
                 <a
                   class="dropdown-item <%= (activePage === 'spareParts') ? 'active' : '' %>"
