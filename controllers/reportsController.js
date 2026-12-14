@@ -3,7 +3,15 @@ const User = require('../models/User');
 const Chair = require('../models/Chair');
 const TaxInvoice = require('../models/TaxInvoice');
 const mongoose = require('mongoose');
+const { CHANNEL_LABELS } = require('../utils/documentOwner');
 const path = require('path');
+
+// Marketplace orders (e.g. Shopify) have no lead; report them under their channel
+function invoiceSource(inv) {
+  if (inv.lead) return inv.lead.source || 'Unknown';
+  if (inv.order) return CHANNEL_LABELS[inv.channel] || inv.channel || 'Unknown';
+  return 'Unknown';
+}
 
 function getDealClosedDate(lead) {
   if (!lead.statusHistory) return null;
@@ -25,7 +33,8 @@ async function buildReportData(query){
     search
   } = query;
 
-  let dbQuery = { status: 'ACTIVE' };
+  // Amazon/Flipkart invoices are internal records; the GST sale is invoiced by the marketplace (Shopify ones are counted)
+  let dbQuery = { status: 'ACTIVE', isInternal: { $ne: true } };
 
   if (fromDate || toDate) {
     dbQuery.invoiceDate = {};
@@ -55,7 +64,7 @@ async function buildReportData(query){
   // 1. Core Source Filter (Meta, Google Sheets, Manual, etc.)
   if (source) {
     invoices = invoices.filter(inv => {
-      const invSource = (inv.lead?.source || 'Unknown').toLowerCase();
+      const invSource = invoiceSource(inv).toLowerCase();
       return invSource === source.toLowerCase();
     });
   }
@@ -112,7 +121,7 @@ async function buildReportData(query){
 
   for(const inv of invoices){
     const userName = inv.lead?.assignedTo?.fullName || inv.createdBy?.fullName || 'Unknown';
-    const rawSource = inv.lead?.source || 'Unknown';
+    const rawSource = invoiceSource(inv);
     const rawLeadSource = inv.lead?.leadSource || '';
 
     const totalWithGST = Number(inv.grandTotal) || 0;

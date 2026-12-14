@@ -1,4 +1,3 @@
-const Lead = require('../models/Lead');
 const ProformaInvoice = require('../models/ProformaInvoice');
 const { parseDiscountInput, resolveGstType, computeInvoiceTotals } = require('../utils/invoiceTotals');
 const Chair = require('../models/Chair');
@@ -7,6 +6,7 @@ const SubAssembly = require('../models/SubAssembly');
 const mongoose = require('mongoose');
 const imageToBase64 = require('../utils/imageToBase64');
 const pdfGenerator = require('../utils/pdfGenerator');
+const { resolveOwner, ownerPathFor } = require('../utils/documentOwner');
 
 async function generatePiNumber() {
   const now = new Date();
@@ -84,82 +84,158 @@ function requirementColorName(req) {
   return color ? color.name : '';
 }
 
+const TYPE_LABELS = { Chair: 'Product', SparePart: 'Spare Part', 'Spare Part': 'Spare Part', SubAssembly: 'Sub-Assembly', 'Sub-Assembly': 'Sub-Assembly' };
+const round2 = (value) => Math.round((Number(value) + Number.EPSILON) * 100) / 100;
+
+function productColorName(product, colorId) {
+  if (!product || !colorId || !Array.isArray(product.colors)) return '';
+  const color = product.colors.find(c => String(c._id) === String(colorId));
+  return color ? color.name : '';
+}
+
+// Marketplace customer → PI address
+function addressFromCustomer(customer = {}) {
+  return {
+    name: customer.name || '',
+    email: customer.email || '',
+    phone: customer.phone || '',
+    gstin: '',
+    line1: [customer.line1, customer.line2].filter(Boolean).join(', '),
+    city: customer.city || '',
+    state: customer.state || '',
+    pincode: customer.pincode || ''
+  };
+}
+
 exports.createForm = async (req, res) => {
-  const leadId = req.params.id;
+  try {
+    const owner = await resolveOwner(req, { leadPopulate: 'normalizedRequirements.item' });
+    if (!owner) return res.status(404).send('Not found');
 
-  if (!mongoose.Types.ObjectId.isValid(leadId)) {
-    return res.status(400).send('Invalid lead');
+    let requirements = [];
+    let prefill = null;
+    let pricesIncludeGst = false;
+
+    if (owner.kind === 'lead') {
+      const lead = owner.doc;
+      await hydrateRequirementItems(lead.normalizedRequirements);
+      requirements = (lead.normalizedRequirements || []).map(r => ({
+        name: requirementDisplayName(r),
+        type: TYPE_LABELS[r.itemType] || 'Product',
+        colorName: requirementColorName(r),
+        quantity: Number(r.quantity) || 0,
+        unitPrice: Number(r.unitPrice) || 0,
+        shippingUnit: Number(r.shippingUnit) || 0,
+        mapped: true
+      }));
+    } else {
+      const order = owner.doc;
+      // Marketplace selling prices already include GST
+      pricesIncludeGst = true;
+      requirements = (order.items || []).map(i => {
+        const quantity = Number(i.quantity) || 0;
+        return {
+          name: i.product?.modelName || i.title || i.sku || 'Item',
+          sku: i.sku,
+          type: 'Product',
+          colorName: productColorName(i.product, i.colorId),
+          quantity,
+          unitPrice: Number(i.unitPrice) || 0,
+          shippingUnit: quantity ? (Number(i.shippingCharge) || 0) / quantity : 0,
+          mapped: !!i.product
+        };
+      });
+      const address = addressFromCustomer(order.customer);
+      prefill = { billing: address, shipping: address, paymentMode: order.paymentMethod === 'COD' ? 'Cash' : '' };
+    }
+
+    requirements.forEach(r => { r.total = r.quantity * r.unitPrice; });
+
+    res.render('pi/create', {
+      owner,
+      requirements,
+      prefill,
+      pricesIncludeGst,
+      hasUnmapped: requirements.some(r => !r.mapped),
+      user: req.session.user,
+      activePage: owner.kind === 'order' ? 'orders' : 'proformaInvoice',
+      showBack: true
+    });
+  } catch (err) {
+    console.error('PI CREATE FORM ERROR:', err);
+    res.status(500).send(err.message);
   }
-
-  // FIXED: Populating .item instead of .chair
-  const lead = await Lead.findById(leadId)
-    .populate('normalizedRequirements.item')
-    .lean();
-
-  if (!lead) return res.status(404).send('Lead not found');
-
-  await hydrateRequirementItems(lead.normalizedRequirements);
-  lead.normalizedRequirements = (lead.normalizedRequirements || []).map(r => ({
-    ...r,
-    displayName: requirementDisplayName(r),
-    colorName: requirementColorName(r)
-  }));
-
-  res.render('pi/create', {
-    lead,
-    user: req.session.user,
-    activePage: 'proformaInvoice',
-    showBack: true
-  });
 };
 
 exports.create = async (req, res) => {
   try {
-    // FIXED: Populating .item instead of .chair
-    const lead = await Lead.findById(req.params.id)
-      .populate('normalizedRequirements.item')
-      .lean();
-
-    if (!lead) return res.status(404).send('Lead not found');
-    if (!lead.normalizedRequirements?.length) {
-      return res.status(400).send('No requirements found');
-    }
-
-    await hydrateRequirementItems(lead.normalizedRequirements);
-
-    const piNumber = await generatePiNumber();
+    const owner = await resolveOwner(req, { leadPopulate: 'normalizedRequirements.item' });
+    if (!owner) return res.status(404).send('Not found');
 
     const gstEnabled = !!req.body.gstEnabled;
     const sameAsBilling = !!req.body.sameAsBilling;
-
     const gstType = resolveGstType(gstEnabled, req.body.billing?.state);
+    const shippingAddress = sameAsBilling ? req.body.billing : req.body.shipping;
 
-    const shippingAddress = sameAsBilling
-      ? req.body.billing
-      : req.body.shipping;
+    let items;
 
-    // Support for Chair, SparePart, and SubAssembly items
-    const items = lead.normalizedRequirements.map(r => {
-      const populatedItem = isPopulatedDoc(r.item) ? r.item : {};
-      const colorName = requirementColorName(r) || '-';
+    if (owner.kind === 'lead') {
+      const lead = owner.doc;
+      if (!lead.normalizedRequirements?.length) {
+        return res.status(400).send('No requirements found');
+      }
 
-      return {
-        itemType: r.itemType === 'Spare Part' ? 'SparePart' : (r.itemType === 'Sub-Assembly' ? 'SubAssembly' : (r.itemType || 'Chair')),
-        item: populatedItem._id || r.item,
-        chairModel: requirementDisplayName(r),
-        hsnCode: populatedItem.hsnCode || '94036000',
-        colorId: r.colorId || null,
-        colorName,
-        quantity: r.quantity,
-        unitPrice: r.unitPrice,
-        shippingUnit: r.shippingUnit || 0
-      };
-    });
+      await hydrateRequirementItems(lead.normalizedRequirements);
+
+      // Support for Chair, SparePart, and SubAssembly items
+      items = lead.normalizedRequirements.map(r => {
+        const populatedItem = isPopulatedDoc(r.item) ? r.item : {};
+        const colorName = requirementColorName(r) || '-';
+
+        return {
+          itemType: r.itemType === 'Spare Part' ? 'SparePart' : (r.itemType === 'Sub-Assembly' ? 'SubAssembly' : (r.itemType || 'Chair')),
+          item: populatedItem._id || r.item,
+          chairModel: requirementDisplayName(r),
+          hsnCode: populatedItem.hsnCode || '94036000',
+          colorId: r.colorId || null,
+          colorName,
+          quantity: r.quantity,
+          unitPrice: r.unitPrice,
+          shippingUnit: r.shippingUnit || 0
+        };
+      });
+    } else {
+      const order = owner.doc;
+      if (!order.items?.length) return res.status(400).send('This order has no items');
+      if (order.items.some(i => !i.product)) {
+        return res.status(400).send('Some items in this order are not linked to a product. Edit the order and select a product for every item before generating a PI');
+      }
+
+      items = order.items.map(i => {
+        const quantity = Number(i.quantity) || 0;
+        const inclusive = Number(i.unitPrice) || 0;
+        return {
+          itemType: 'Chair',
+          item: i.product._id,
+          chairModel: i.product.modelName || i.title || 'Product',
+          hsnCode: i.product.hsnCode || '94036000',
+          colorId: i.colorId || null,
+          colorName: productColorName(i.product, i.colorId) || '-',
+          quantity,
+          // GST is added back on top, so store the pre-GST price to keep the total equal to the order value
+          unitPrice: gstEnabled ? round2(inclusive / 1.18) : inclusive,
+          shippingUnit: quantity ? round2((Number(i.shippingCharge) || 0) / quantity) : 0
+        };
+      });
+    }
 
     const totals = computeInvoiceTotals(items, { gstType, ...parseDiscountInput(req.body) });
+    const piNumber = await generatePiNumber();
 
-    const pi = await ProformaInvoice.create({
-      lead: lead._id,
+    await ProformaInvoice.create({
+      ...(owner.kind === 'lead'
+        ? { lead: owner.doc._id }
+        : { order: owner.doc._id, channel: owner.channel, isInternal: owner.isInternal }),
       piNumber,
       billingAddress: req.body.billing,
       shippingAddress,
@@ -175,7 +251,7 @@ exports.create = async (req, res) => {
       createdBy: new mongoose.mongo.ObjectId(req.session.user.id)
     });
 
-    res.redirect(`/leads/${lead._id}/pi`);
+    res.redirect(`${owner.basePath}/pi`);
   } catch (err) {
     console.error('PI CREATE ERROR:', err);
     res.status(500).send(err.message);
@@ -184,33 +260,21 @@ exports.create = async (req, res) => {
 
 exports.history = async (req, res) => {
   try {
-    const leadId = req.params.id;
+    const owner = await resolveOwner(req);
+    if (!owner) return res.status(404).send('Not found');
 
-    if (!mongoose.Types.ObjectId.isValid(leadId)) {
-      return res.status(400).send('Invalid lead ID');
-    }
-
-    const lead = await Lead.findById(leadId).lean();
-    if (!lead) return res.status(404).send('Lead not found');
-
-    const piHistory = await ProformaInvoice.find({ lead: leadId })
+    const piHistory = await ProformaInvoice.find(owner.query)
       .populate('createdBy', 'fullName')
       .populate('updatedBy', 'fullName')
       .sort({ createdAt: -1 })
       .lean();
 
-    const user = req.session.user;
-
-    const canCreateOrEditPI =
-      user?.role === 'admin' ||
-      (lead.assignedTo && String(lead.assignedTo) === String(user?.id));
-
     res.render('pi/history', {
-      lead,
+      owner,
       piHistory,
-      user,
-      canCreateOrEditPI,
-      activePage: 'proformaInvoice',
+      user: req.session.user,
+      canCreateOrEditPI: owner.canEdit,
+      activePage: owner.kind === 'order' ? 'orders' : 'proformaInvoice',
       showBack: true
     });
   } catch (err) {
@@ -225,6 +289,7 @@ exports.downloadPdf = async (req, res) => {
 
     const pi = await ProformaInvoice.findById(piId)
       .populate('lead')
+      .populate('order', 'channel externalOrderId')
       .populate('createdBy', 'fullName')
       .lean();
 
@@ -243,7 +308,7 @@ exports.downloadPdf = async (req, res) => {
         documentType: 'PROFORMA_INVOICE'
       },
       filename: `${pi.piNumber}.pdf`,
-      headerTitle: 'PROFORMA INVOICE'
+      headerTitle: pi.isInternal ? 'PROFORMA INVOICE (INTERNAL)' : 'PROFORMA INVOICE'
     });
 
   } catch (err) {
@@ -254,7 +319,7 @@ exports.downloadPdf = async (req, res) => {
 
 exports.editForm = async (req, res) => {
   try {
-    const { leadId, piId } = req.params;
+    const { piId } = req.params;
 
     const pi = await ProformaInvoice.findById(piId).lean();
     if (!pi) return res.status(404).send('PI not found');
@@ -326,8 +391,9 @@ exports.editForm = async (req, res) => {
       );
     }
 
-    const lead = await Lead.findById(leadId).lean();
-    if (!lead) return res.status(404).send('Lead not found');
+    const owner = await resolveOwner(req);
+    if (!owner) return res.status(404).send('Not found');
+    if (!owner.canEdit) return res.status(403).send('Not authorized to edit this PI');
 
     const chairs = await Chair.find().lean();
     const spareParts = await SparePart.find().lean();
@@ -335,24 +401,14 @@ exports.editForm = async (req, res) => {
 
     const user = req.session.user;
 
-    const isAdmin = user.role === 'admin';
-    const isAssignedUser =
-      lead.assignedTo &&
-      user?.id &&
-      lead.assignedTo.toString() === user.id.toString();
-
-    if (!isAdmin && !isAssignedUser) {
-      return res.status(403).send('Not authorized to edit this PI');
-    }
-
     res.render('pi/edit', {
       pi,
-      lead,
+      owner,
       chairs,
       spareParts,
       subAssemblies,
       user,
-      activePage: 'proformaInvoice',
+      activePage: owner.kind === 'order' ? 'orders' : 'proformaInvoice',
       showBack: true
     });
   } catch (err) {
@@ -363,7 +419,7 @@ exports.editForm = async (req, res) => {
 
 exports.update = async (req, res) => {
   try {
-    const { leadId, piId } = req.params;
+    const { piId } = req.params;
 
     const pi = await ProformaInvoice.findById(piId);
     if (!pi) return res.status(404).send('PI not found');
@@ -372,20 +428,9 @@ exports.update = async (req, res) => {
       return res.status(400).send('Deleted PI cannot be edited');
     }
 
-    const lead = await Lead.findById(leadId).lean();
-    if (!lead) return res.status(404).send('Lead not found');
-
-    const user = req.session.user;
-
-    const isAdmin = user.role === 'admin';
-    const isAssignedUser =
-      lead.assignedTo &&
-      user?.id &&
-      lead.assignedTo.toString() === user.id.toString();
-
-    if (!isAdmin && !isAssignedUser) {
-      return res.status(403).send('Not authorized');
-    }
+    const owner = await resolveOwner(req);
+    if (!owner) return res.status(404).send('Not found');
+    if (!owner.canEdit) return res.status(403).send('Not authorized');
 
     /* ===============================
     ADDRESS UPDATES
@@ -493,7 +538,7 @@ exports.update = async (req, res) => {
 
     await pi.save();
 
-    res.redirect(`/leads/${leadId}/pi`);
+    res.redirect(`${owner.basePath}/pi`);
   } catch (err) {
     console.error('PI UPDATE ERROR:', err);
     res.status(500).send(err.message);
@@ -501,7 +546,7 @@ exports.update = async (req, res) => {
 };
 
 exports.delete = async (req, res) => {
-  const { leadId, piId } = req.params;
+  const { piId } = req.params;
   const { deleteReason } = req.body;
   const user = req.session.user;
 
@@ -513,11 +558,12 @@ exports.delete = async (req, res) => {
     return res.status(400).send('Delete reason is required');
   }
 
-  await ProformaInvoice.findByIdAndUpdate(piId, {
+  const pi = await ProformaInvoice.findByIdAndUpdate(piId, {
     status: 'DELETED',
     deletedAt: new Date(),
     deleteReason: deleteReason.trim()
-  });
+  }).lean();
 
-  res.redirect(`/leads/${leadId}/pi`);
+  if (!pi) return res.status(404).send('PI not found');
+  res.redirect(`${ownerPathFor(pi)}/pi`);
 };

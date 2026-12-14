@@ -21,11 +21,21 @@
     <h3 class="mb-0">Edit Proforma Invoice</h3>
     <div class="d-flex align-items-center gap-2">
       <span class="badge bg-light text-dark border fs-6 fw-semibold"><%= pi.piNumber %></span>
-      <span class="text-muted">for <strong class="text-dark"><%= lead.customer_name %></strong></span>
+      <span class="text-muted">for <strong class="text-dark"><%= owner.customerName %></strong><% if (owner.reference) { %> · <%= owner.reference %><% } %></span>
     </div>
   </div>
 
-  <form action="/leads/<%= lead._id %>/pi/<%= pi._id %>/edit" method="post">
+  <% if (owner.isInternal) { %>
+    <div class="alert alert-warning small d-flex align-items-start gap-2">
+      <i class="bi bi-info-circle mt-1"></i>
+      <div>
+        <strong><%= owner.channelLabel %> order <%= owner.reference.replace(/^.*#/, '#') %>.</strong>
+        <%= owner.channelLabel %> issues the GST tax invoice to the buyer. Documents created here are for internal records and dispatch only and are not counted as a separate GST sale.
+      </div>
+    </div>
+  <% } %>
+
+  <form action="<%= owner.basePath %>/pi/<%= pi._id %>/edit" method="post">
 
     <%- include('../partials/invoiceAddresses', { doc: pi, sameAsBilling: pi.shippingAddress?.line1 === pi.billingAddress?.line1 }) %>
 
@@ -140,7 +150,7 @@
 
     <!-- ACTIONS -->
     <div class="text-end">
-      <a href="/leads/<%= lead._id %>/pi" class="btn btn-secondary me-2">Cancel</a>
+      <a href="<%= owner.basePath %>/pi" class="btn btn-secondary me-2">Cancel</a>
       <button class="btn btn-primary">Update Proforma Invoice</button>
     </div>
 

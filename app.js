@@ -70,9 +70,11 @@ const vendorPaymentRoutes = require('./routes/vendorPayments');
 const productCategoryRoutes = require('./routes/productCategories');
 const subAssemblyRoutes = require('./routes/subAssemblies');
 const productionRoutes = require('./routes/productions');
+const ordersRouter = require('./routes/orders');
 
 app.use('/', indexRouter);
 app.use('/leads', leadsRouter);
+app.use('/orders', ordersRouter);
 app.use('/auth', authRouter);
 app.use('/users', usersRouter);
 app.use('/webhooks/meta', metaWebhookRouter);

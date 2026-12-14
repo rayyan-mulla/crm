@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Marketplace Orders - Olive Chairs ERP</title>
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+
+  <style>
+    .sticky-actions {
+      position: sticky;
+      top: 0;
+      z-index: 1020;
+      background: #fff;
+      padding: .5rem 0;
+    }
+
+    .sticky-pagination {
+      position: sticky;
+      bottom: 0;
+      z-index: 1010;
+      background: #fff;
+      padding: .5rem 0;
+    }
+
+    .channel-badge-AMAZON { background-color: #ff9900; color: #111; }
+    .channel-badge-FLIPKART { background-color: #2874f0; color: #fff; }
+    .channel-badge-SHOPIFY { background-color: #95bf47; color: #111; }
+
+    .btn-outline-purple {
+      color: #6f42c1;
+      border-color: #6f42c1;
+    }
+
+    .btn-outline-purple:hover {
+      background-color: #6f42c1;
+      color: #fff;
+    }
+
+    .btn-outline-purple.disabled,
+    .btn-outline-purple:disabled {
+      color: #6f42c1 !important;
+      border-color: #6f42c1 !important;
+      background-color: transparent !important;
+      opacity: 0.5;
+      pointer-events: none;
+    }
+
+    .btn-outline-info:hover {
+      color: #fff !important;
+    }
+  </style>
+</head>
+
+<body>
+
+<%- include('../partials/navbar', { user, activePage }) %>
+
+<%
+  const isAdmin = user && user.role === 'admin';
+  const q = (key) => {
+    const value = Array.isArray(query[key]) ? query[key][0] : query[key];
+    return value === undefined || value === null ? '' : String(value);
+  };
+  const filterKeys = ['search', 'fromDate', 'toDate', 'channel', 'status', 'paymentMethod', 'documents', 'sort'];
+  const buildQuery = (pageNum) => {
+    const params = new URLSearchParams({ page: pageNum, limit });
+    filterKeys.forEach(k => { if (q(k)) params.set(k, q(k)); });
+    return '?' + params.toString();
+  };
+  const fromRow = total ? (page - 1) * limit + 1 : 0;
+  const toRow = Math.min(total, page * limit);
+  const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Kolkata' }) : '-';
+  const money = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+%>
+
+<div class="container py-5">
+
+  <!-- HEADER -->
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <h3>Marketplace Orders</h3>
+    <a href="/orders/new" class="btn btn-outline-primary">
+      + Add Order
+    </a>
+  </div>
+
+  <!-- MESSAGES -->
+  <% if (q('success')) { %>
+    <div class="alert alert-success alert-dismissible fade show">
+      <%= q('success') %>
+      <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+  <% } %>
+  <% if (q('error')) { %>
+    <div class="alert alert-danger alert-dismissible fade show">
+      <%= q('error') %>
+      <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+  <% } %>
+
+  <!-- FILTERS -->
+  <form id="filterForm" class="mb-3" method="get" action="/orders">
+    <input type="hidden" name="limit" value="<%= limit %>">
+
+    <!-- ROW 1 -->
+    <div class="row g-2">
+      <div class="col-12 col-md-3">
+        <input name="search" class="form-control form-control-sm" placeholder="Search order ID / customer / SKU" value="<%= q('search') %>">
+      </div>
+
+      <div class="col-6 col-md-2">
+        <div class="input-group input-group-sm">
+          <span class="input-group-text">From</span>
+          <input type="date" name="fromDate" class="form-control" value="<%= q('fromDate') %>">
+        </div>
+      </div>
+
+      <div class="col-6 col-md-2">
+        <div class="input-group input-group-sm">
+          <span class="input-group-text">To</span>
+          <input type="date" name="toDate" class="form-control" value="<%= q('toDate') %>">
+        </div>
+      </div>
+
+      <div class="col-6 col-md-2">
+        <select name="channel" class="form-select form-select-sm">
+          <option value="">All Channels</option>
+          <% filterOptions.channels.forEach(ch => { %>
+            <option value="<%= ch %>" <%= q('channel') === ch ? 'selected' : '' %>><%= CHANNEL_LABELS[ch] %></option>
+          <% }) %>
+        </select>
+      </div>
+
+      <div class="col-6 col-md-3">
+        <select name="status" class="form-select form-select-sm">
+          <option value="">All Statuses</option>
+          <% filterOptions.statuses.forEach(s => { %>
+            <option value="<%= s %>" <%= q('status') === s ? 'selected' : '' %>><%= STATUS_LABELS[s] %></option>
+          <% }) %>
+        </select>
+      </div>
+    </div>
+
+    <!-- ROW 2 -->
+    <div class="row g-2 mt-1">
+      <div class="col-6 col-md-2">
+        <select name="paymentMethod" class="form-select form-select-sm">
+          <option value="">Payment</option>
+          <% Object.entries(filterOptions.payments).forEach(([value, label]) => { %>
+            <option value="<%= value %>" <%= q('paymentMethod') === value ? 'selected' : '' %>><%= label %></option>
+          <% }) %>
+        </select>
+      </div>
+
+      <div class="col-6 col-md-2">
+        <select name="documents" class="form-select form-select-sm">
+          <option value="">PI / Invoice</option>
+          <% Object.entries(filterOptions.documents).forEach(([value, label]) => { %>
+            <option value="<%= value %>" <%= q('documents') === value ? 'selected' : '' %>><%= label %></option>
+          <% }) %>
+        </select>
+      </div>
+
+      <div class="col-6 col-md-2">
+        <select name="sort" class="form-select form-select-sm">
+          <% Object.entries(filterOptions.sortOptions).forEach(([value, label]) => { %>
+            <option value="<%= value %>" <%= (q('sort') || 'newest') === value ? 'selected' : '' %>><%= label %></option>
+          <% }) %>
+        </select>
+      </div>
+
+      <div class="col-12 col-md-6">
+        <div class="d-flex gap-2">
+          <button type="submit" class="btn btn-sm btn-primary flex-grow-1">Filter</button>
+          <button type="submit" class="btn btn-sm btn-danger flex-grow-1" formaction="/orders/export/pdf" formmethod="get" title="Download filtered list as PDF">PDF</button>
+          <button type="submit" class="btn btn-sm btn-success flex-grow-1" formaction="/orders/export/excel" formmethod="get" title="Download filtered list as Excel">Excel</button>
+          <button type="submit" class="btn btn-sm btn-secondary flex-grow-1" formaction="/orders/export/csv" formmethod="get" title="Download filtered list as CSV">CSV</button>
+        </div>
+      </div>
+    </div>
+  </form>
+
+  <!-- PER PAGE + RESULT COUNT -->
+  <div class="sticky-actions d-flex justify-content-between align-items-center mb-2">
+    <form class="d-flex align-items-center gap-2 mb-0" method="get" action="/orders">
+      <span class="small">Per page</span>
+      <% filterKeys.forEach(k => { if (q(k)) { %>
+        <input type="hidden" name="<%= k %>" value="<%= q(k) %>">
+      <% } }) %>
+      <input type="hidden" name="page" value="1">
+      <select name="limit" class="form-select form-select-sm" style="width:auto;min-width:80px" onchange="this.form.submit()">
+        <% [10, 25, 50, 100].forEach(n => { %>
+          <option value="<%= n %>" <%= +limit === n ? 'selected' : '' %>><%= n %></option>
+        <% }) %>
+      </select>
+    </form>
+
+    <div class="small text-muted">
+      Showing <strong><%= fromRow %>–<%= toRow %></strong> of <strong><%= total %></strong> order(s)
+    </div>
+  </div>
+
+  <div class="card shadow-sm">
+    <div class="card-body">
+
+      <% if (orders.length) { %>
+        <div class="table-responsive">
+          <table class="table table-sm table-hover align-middle">
+            <thead class="table-light">
+              <tr>
+                <th>#</th>
+                <th>Order</th>
+                <th>Customer</th>
+                <th>Items</th>
+                <th>Dispatch By</th>
+                <th class="text-end">Total</th>
+                <th>Status</th>
+                <th>PI / Invoice</th>
+                <th class="text-end">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% orders.forEach((o, index) => {
+                const c = counts[o._id] || { pis: 0, invoices: 0 };
+                const unmapped = (o.items || []).some(i => !i.product);
+                const closed = o.status === 'CANCELLED' || o.status === 'RETURNED';
+                const canCreatePi = !unmapped && !closed && (o.items || []).length > 0;
+                const createTitle = closed ? 'Order is ' + STATUS_LABELS[o.status].toLowerCase()
+                  : unmapped ? 'Edit the order and select a product for every item' : 'Generate Proforma Invoice';
+                const overdue = o.dispatchBy && !['SHIPPED', 'DELIVERED', 'CANCELLED', 'RETURNED'].includes(o.status) && new Date(o.dispatchBy) < new Date();
+              %>
+                <tr>
+                  <td><%= (page - 1) * limit + index + 1 %></td>
+                  <td>
+                    <span class="badge channel-badge-<%= o.channel %> mb-1"><%= CHANNEL_LABELS[o.channel] %></span>
+                    <div class="fw-semibold small text-break"><%= o.externalOrderId %></div>
+                    <div class="small text-muted"><%= fmtDate(o.orderDate) %> · <%= PAYMENT_LABELS[o.paymentMethod] || '-' %></div>
+                  </td>
+                  <td>
+                    <div><%= (o.customer && o.customer.name) || '-' %></div>
+                    <div class="small text-muted"><%= [o.customer && o.customer.city, o.customer && o.customer.state].filter(Boolean).join(', ') %></div>
+                  </td>
+                  <td class="small">
+                    <% (o.items || []).forEach(i => { %>
+                      <div>
+                        <% if (i.product) { %>
+                          <%= i.product.modelName %><%= i.colorName ? ' (' + i.colorName + ')' : '' %>
+                        <% } else { %>
+                          <span class="badge bg-danger">No product</span>
+                        <% } %>
+                        × <%= i.quantity %>
+                        <% if (i.sku) { %><div class="text-muted"><code><%= i.sku %></code></div><% } %>
+                      </div>
+                    <% }) %>
+                  </td>
+                  <td class="<%= overdue ? 'text-danger fw-semibold' : '' %>"><%= fmtDate(o.dispatchBy) %></td>
+                  <td class="text-end"><%= money(o.orderTotal) %></td>
+                  <td><span class="badge <%= STATUS_BADGES[o.status] || 'bg-secondary' %>"><%= STATUS_LABELS[o.status] || o.status %></span></td>
+                  <td>
+                    <span class="badge <%= c.pis ? 'bg-success' : 'bg-light text-muted border' %>">PI <%= c.pis %></span>
+                    <span class="badge <%= c.invoices ? 'bg-success' : 'bg-light text-muted border' %>">INV <%= c.invoices %></span>
+                  </td>
+                  <!-- ACTIONS -->
+                  <td class="text-end text-nowrap">
+                    <!-- VIEW -->
+                    <a href="/orders/<%= o._id %>" class="btn btn-sm btn-outline-info" title="View Order Details">
+                      View
+                    </a>
+
+                    <!-- CREATE PI -->
+                    <a href="/orders/<%= o._id %>/pi/create" class="btn btn-sm btn-outline-purple <%= canCreatePi ? '' : 'disabled' %>" title="<%= createTitle %>">
+                      Create PI
+                    </a>
+
+                    <!-- PI HISTORY -->
+                    <a href="/orders/<%= o._id %>/pi" class="btn btn-sm btn-outline-success <%= c.pis ? '' : 'disabled' %>" title="<%= c.pis ? 'View Proforma Invoices' : 'No PI created yet' %>">
+                      PIs
+                    </a>
+
+                    <!-- EDIT -->
+                    <a href="/orders/<%= o._id %>/edit" class="btn btn-sm btn-outline-primary" title="Edit Order">
+                      Edit
+                    </a>
+
+                    <% if (isAdmin) { %>
+                      <!-- DELETE -->
+                      <button type="button" class="btn btn-sm btn-outline-danger <%= c.pis ? 'disabled' : '' %>" <%= c.pis ? 'disabled' : '' %>
+                        data-bs-toggle="modal" data-bs-target="#deleteModal" data-id="<%= o._id %>" data-name="<%= CHANNEL_LABELS[o.channel] %> #<%= o.externalOrderId %>"
+                        title="<%= c.pis ? 'Delete the PIs for this order first' : 'Delete Order' %>">
+                        Delete
+                      </button>
+                    <% } %>
+                  </td>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- PAGINATION -->
+        <div class="sticky-pagination mt-2">
+          <nav>
+            <ul class="pagination justify-content-center flex-nowrap">
+              <li class="page-item <%= page === 1 ? 'disabled' : '' %>">
+                <a class="page-link" href="<%= buildQuery(Math.max(1, page - 1)) %>">&laquo;</a>
+              </li>
+              <li class="page-item <%= page === 1 ? 'active' : '' %>">
+                <a class="page-link" href="<%= buildQuery(1) %>">1</a>
+              </li>
+              <%
+                const slots = 3;
+                let centerStart = page - 1;
+                let centerEnd = page + 1;
+                if (centerStart < 2) { centerStart = 2; centerEnd = centerStart + slots - 1; }
+                if (centerEnd > totalPages - 1) { centerEnd = totalPages - 1; centerStart = centerEnd - slots + 1; }
+                centerStart = Math.max(2, centerStart);
+                centerEnd = Math.min(totalPages - 1, centerEnd);
+              %>
+              <% if (centerStart > 2) { %>
+                <li class="page-item disabled"><span class="page-link">…</span></li>
+              <% } %>
+              <% for (let p = centerStart; p <= centerEnd; p++) { %>
+                <li class="page-item <%= p === page ? 'active' : '' %>">
+                  <a class="page-link" href="<%= buildQuery(p) %>"><%= p %></a>
+                </li>
+              <% } %>
+              <% if (centerEnd < totalPages - 1) { %>
+                <li class="page-item disabled"><span class="page-link">…</span></li>
+              <% } %>
+              <% if (totalPages > 1) { %>
+                <li class="page-item <%= page === totalPages ? 'active' : '' %>">
+                  <a class="page-link" href="<%= buildQuery(totalPages) %>"><%= totalPages %></a>
+                </li>
+              <% } %>
+              <li class="page-item <%= page === totalPages ? 'disabled' : '' %>">
+                <a class="page-link" href="<%= buildQuery(Math.min(totalPages, page + 1)) %>">&raquo;</a>
+              </li>
+            </ul>
+          </nav>
+        </div>
+
+      <% } else { %>
+        <p class="text-muted text-center mb-0 py-3">No orders found<%= filterKeys.some(k => q(k) && k !== 'sort') ? ' for the selected filters' : '' %>.</p>
+      <% } %>
+
+    </div>
+  </div>
+
+</div>
+
+<!-- DELETE MODAL -->
+<div class="modal fade" id="deleteModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <form id="deleteForm" method="POST">
+        <div class="modal-header">
+          <h5 class="modal-title">Confirm Delete Order</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+
+        <div class="modal-body">
+          <p>
+            Are you sure you want to delete order <strong id="deleteName"></strong>?
+          </p>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-danger">Yes, Delete</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+  const deleteModal = document.getElementById('deleteModal');
+  const deleteForm = document.getElementById('deleteForm');
+  const deleteName = document.getElementById('deleteName');
+
+  deleteModal.addEventListener('show.bs.modal', event => {
+    const button = event.relatedTarget;
+    deleteForm.action = `/orders/${button.getAttribute('data-id')}/delete`;
+    deleteName.textContent = button.getAttribute('data-name');
+  });
+</script>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+
+</body>
+</html>

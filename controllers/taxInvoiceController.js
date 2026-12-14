@@ -1,4 +1,3 @@
-const Lead = require('../models/Lead');
 const ProformaInvoice = require('../models/ProformaInvoice');
 const TaxInvoice = require('../models/TaxInvoice');
 const { parseDiscountInput, resolveGstType, computeInvoiceTotals } = require('../utils/invoiceTotals');
@@ -7,6 +6,7 @@ const SparePart = require('../models/SparePart');
 const SubAssembly = require('../models/SubAssembly');
 const imageToBase64 = require('../utils/imageToBase64');
 const pdfGenerator = require('../utils/pdfGenerator');
+const { resolveOwner, ownerPathFor } = require('../utils/documentOwner');
 const mongoose = require('mongoose');
 
 async function generateInvoiceNumber() {
@@ -83,6 +83,9 @@ exports.generateFromPI = async (req, res) => {
     const taxInvoice = await TaxInvoice.create({
       piId: pi._id,
       lead: pi.lead,
+      order: pi.order,
+      channel: pi.channel || 'DIRECT',
+      isInternal: !!pi.isInternal,
       invoiceNumber,
       invoiceSequence: invoiceCount + 1,
 
@@ -114,7 +117,7 @@ exports.generateFromPI = async (req, res) => {
     // Deduct stock for all items added from PI
     await updateStockForItems(taxInvoice.items, 'deduct');
 
-    return res.redirect(`/leads/${pi.lead}/pi/${pi._id}/invoices`);
+    return res.redirect(`${ownerPathFor(pi)}/pi/${pi._id}/invoices`);
   } catch (err) {
     console.error('Generate Tax Invoice Error:', err);
     return res.status(500).send('Failed to generate Tax Invoice');
@@ -125,6 +128,7 @@ exports.downloadPdf = async (req, res) => {
   try {
     const invoice = await TaxInvoice.findById(req.params.id)
       .populate('lead')
+      .populate('order', 'channel externalOrderId')
       .populate('createdBy', 'fullName')
       .lean();
 
@@ -143,7 +147,8 @@ exports.downloadPdf = async (req, res) => {
         documentType: 'TAX_INVOICE'
       },
       filename: `${invoice.invoiceNumber}.pdf`,
-      headerTitle: 'TAX INVOICE'
+      // Amazon/Flipkart invoice the buyer themselves; ours is a dispatch document for those orders
+      headerTitle: invoice.isInternal ? 'INTERNAL INVOICE (NOT A TAX INVOICE)' : 'TAX INVOICE'
     });
   } catch (err) {
     console.error('TAX INVOICE PDF ERROR:', err);
@@ -152,12 +157,12 @@ exports.downloadPdf = async (req, res) => {
 };
 
 exports.invoiceHistory = async (req, res) => {
-  const { leadId, piId } = req.params;
+  const { piId } = req.params;
 
-  const lead = await Lead.findById(leadId).lean();
+  const owner = await resolveOwner(req);
   const pi = await ProformaInvoice.findById(piId).lean();
 
-  if (!lead || !pi) {
+  if (!owner || !pi) {
     return res.status(404).send('Not found');
   }
 
@@ -167,26 +172,20 @@ exports.invoiceHistory = async (req, res) => {
     .sort({ createdAt: -1 })
     .lean();
 
-  const user = req.session.user;
-
-  const canCreateInvoice =
-    user.role === 'admin' ||
-    (lead.assignedTo && String(lead.assignedTo) === String(user.id));
-
   res.render('invoice/history', {
-    lead,
+    owner,
     pi,
     invoices,
-    user,
-    canCreateInvoice,
-    activePage: 'proformaInvoice',
+    user: req.session.user,
+    canCreateInvoice: owner.canEdit,
+    activePage: owner.kind === 'order' ? 'orders' : 'proformaInvoice',
     showBack: true
   });
 };
 
 exports.editForm = async (req, res) => {
   try {
-    const { leadId, invoiceId } = req.params;
+    const { invoiceId } = req.params;
     const user = req.session.user;
 
     if (user?.role !== 'admin') {
@@ -271,8 +270,8 @@ exports.editForm = async (req, res) => {
       return res.status(400).send('Deleted Tax Invoices cannot be modified.');
     }
 
-    const lead = await Lead.findById(leadId).lean();
-    if (!lead) return res.status(404).send('Lead not found');
+    const owner = await resolveOwner(req);
+    if (!owner) return res.status(404).send('Not found');
 
     const chairs = await Chair.find().lean();
     const spareParts = await SparePart.find().lean();
@@ -280,12 +279,12 @@ exports.editForm = async (req, res) => {
 
     res.render('invoice/edit', {
       invoice,
-      lead,
+      owner,
       chairs,
       spareParts,
       subAssemblies,
       user,
-      activePage: 'proformaInvoice',
+      activePage: owner.kind === 'order' ? 'orders' : 'proformaInvoice',
       showBack: true
     });
   } catch (err) {
@@ -296,7 +295,7 @@ exports.editForm = async (req, res) => {
 
 exports.update = async (req, res) => {
   try {
-    const { leadId, piId, invoiceId } = req.params;
+    const { piId, invoiceId } = req.params;
     const user = req.session.user;
 
     if (user?.role !== 'admin') {
@@ -410,7 +409,7 @@ exports.update = async (req, res) => {
 
     await invoice.save();
 
-    res.redirect(`/leads/${leadId}/pi/${piId}/invoices`);
+    res.redirect(`${ownerPathFor(invoice)}/pi/${piId}/invoices`);
   } catch (err) {
     console.error('TAX INVOICE UPDATE CONTROLLER ERROR:', err);
     res.status(500).send(err.message);
@@ -446,7 +445,7 @@ exports.deleteInvoice = async (req, res) => {
 
     await invoice.save();
 
-    return res.redirect(`/leads/${invoice.lead}/pi/${invoice.piId}/invoices`);
+    return res.redirect(`${ownerPathFor(invoice)}/pi/${invoice.piId}/invoices`);
   } catch (err) {
     console.error('DELETE TAX INVOICE ERROR:', err);
     res.status(500).send('Failed to delete invoice');

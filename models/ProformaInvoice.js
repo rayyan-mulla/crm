@@ -44,10 +44,31 @@ const ProformaInvoiceItemSchema = new mongoose.Schema({
 }, { _id: true });
 
 const ProformaInvoiceSchema = new mongoose.Schema({
+  // B2B documents belong to a lead; B2C marketplace documents belong to an order
   lead: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Lead',
-    required: true
+    required: function () { return !this.order; }
+  },
+
+  order: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'MarketplaceOrder',
+    index: true
+  },
+
+  channel: {
+    type: String,
+    enum: ['DIRECT', 'AMAZON', 'FLIPKART', 'SHOPIFY'],
+    default: 'DIRECT'
+  },
+
+  // Amazon/Flipkart invoice the buyer themselves; our documents for them are for records/dispatch only
+  // and must not be counted as a separate GST sale
+  isInternal: {
+    type: Boolean,
+    default: false,
+    index: true
   },
 
   piNumber: {

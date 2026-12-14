@@ -128,6 +128,30 @@
           </ul>
         </li>
 
+        <!-- Orders Dropdown -->
+        <li class="nav-item dropdown">
+          <a
+            class="nav-link dropdown-toggle
+              <%= (activePage === 'orders') ? 'active' : '' %>"
+            href="#"
+            role="button"
+            data-bs-toggle="dropdown"
+          >
+            Orders
+          </a>
+
+          <ul class="dropdown-menu">
+            <li>
+              <a
+                class="dropdown-item <%= (activePage === 'orders') ? 'active' : '' %>"
+                href="/orders"
+              >
+                Marketplace Orders
+              </a>
+            </li>
+          </ul>
+        </li>
+
         <% if (user && user.role === 'admin') { %>
 
           <!-- Raw Materials Dropdown -->

@@ -4,6 +4,8 @@
   const dType = (typeof discountType !== 'undefined' && ['PERCENT', 'AMOUNT'].includes(discountType)) ? discountType : 'NONE';
   const dValue = (typeof discountValue !== 'undefined' && Number(discountValue) > 0) ? discountValue : '';
   const fixedSubTotal = (typeof subTotal !== 'undefined' && subTotal !== null) ? Number(subTotal) || 0 : null;
+  // Set when item prices include GST (marketplace orders): pre-GST total used while GST is ticked
+  const exGstSubTotal = (typeof subTotalExGst !== 'undefined' && subTotalExGst !== null) ? Number(subTotalExGst) || 0 : null;
   const discountOptions = [
     { value: 'NONE', label: 'No discount' },
     { value: 'PERCENT', label: 'Percentage (%)' },
@@ -11,7 +13,7 @@
   ];
 %>
 <!-- PRICING & TOTALS -->
-<div class="card shadow-sm p-3 mb-4" id="discountSection"<% if (fixedSubTotal !== null) { %> data-subtotal="<%= fixedSubTotal %>"<% } %>>
+<div class="card shadow-sm p-3 mb-4" id="discountSection"<% if (fixedSubTotal !== null) { %> data-subtotal="<%= fixedSubTotal %>"<% } %><% if (exGstSubTotal !== null) { %> data-subtotal-ex-gst="<%= exGstSubTotal %>"<% } %>>
   <div class="card-header bg-white border-0 d-flex flex-wrap justify-content-between align-items-center gap-2">
     <h5 class="mb-0">Pricing &amp; Totals</h5>
     <div class="form-check mb-0">
@@ -105,6 +107,7 @@
     }
 
     function currentSubTotal() {
+      if (section.dataset.subtotalExGst !== undefined && gstCheckbox && gstCheckbox.checked) return Number(section.dataset.subtotalExGst) || 0;
       if (section.dataset.subtotal !== undefined) return Number(section.dataset.subtotal) || 0;
       let total = 0;
       document.querySelectorAll('.item-card').forEach(card => {

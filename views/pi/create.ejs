@@ -13,65 +13,84 @@
 <%- include('../partials/navbar', { user, activePage }) %>
 
 <%
-  const typeLabels = { Chair: 'Product', SparePart: 'Spare Part', 'Spare Part': 'Spare Part', SubAssembly: 'Sub-Assembly', 'Sub-Assembly': 'Sub-Assembly' };
-  const requirements = (lead.normalizedRequirements || []).map(r => {
-    const quantity = Number(r.quantity) || 0;
-    const unitPrice = Number(r.unitPrice) || 0;
-    return {
-      name: r.displayName || 'Item',
-      type: typeLabels[r.itemType] || r.itemType || 'Product',
-      colorName: r.colorName || '',
-      quantity,
-      unitPrice,
-      shippingUnit: Number(r.shippingUnit) || 0,
-      total: quantity * unitPrice
-    };
-  });
-  const requirementsSubTotal = requirements.reduce((sum, r) => sum + r.total, 0);
   const money = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+  const requirementsSubTotal = requirements.reduce((sum, r) => sum + r.total, 0);
+  // Marketplace prices include GST; the PI stores the pre-GST price so the grand total matches the order
+  const subTotalExGst = pricesIncludeGst
+    ? requirements.reduce((sum, r) => sum + round2(r.unitPrice / 1.18) * r.quantity, 0)
+    : null;
+  const isOrder = owner.kind === 'order';
+  const addressDoc = prefill ? { billingAddress: prefill.billing, shippingAddress: prefill.shipping } : null;
 %>
 
 <div class="container py-5">
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
     <h3 class="mb-0">Generate Proforma Invoice</h3>
-    <span class="text-muted">for <strong class="text-dark"><%= lead.customer_name %></strong></span>
+    <span class="text-muted">for <strong class="text-dark"><%= owner.customerName %></strong><% if (owner.reference) { %> · <%= owner.reference %><% } %></span>
   </div>
 
-  <form action="/leads/<%= lead._id %>/pi/create" method="post">
+  <% if (owner.isInternal) { %>
+    <div class="alert alert-warning small d-flex align-items-start gap-2">
+      <i class="bi bi-info-circle mt-1"></i>
+      <div>
+        <strong><%= owner.channelLabel %> issues the GST tax invoice to the buyer.</strong>
+        This PI and any invoice generated from it are for internal records and dispatch only, and are not counted as a separate GST sale.
+      </div>
+    </div>
+  <% } %>
 
-    <%- include('../partials/invoiceAddresses', { doc: null, sameAsBilling: true }) %>
+  <form action="<%= owner.basePath %>/pi/create" method="post">
 
-    <!-- ITEMS (from lead requirements) -->
+    <%- include('../partials/invoiceAddresses', { doc: addressDoc, sameAsBilling: true }) %>
+
+    <!-- ITEMS -->
     <div class="card shadow-sm p-3 mb-4">
       <div class="card-header bg-white border-0 d-flex justify-content-between align-items-center">
         <h5 class="mb-0">Items</h5>
-        <a href="/leads/<%= lead._id %>" class="btn btn-outline-primary btn-sm">
-          Edit Requirements
-        </a>
+        <% if (isOrder) { %>
+          <a href="<%= owner.basePath %>/edit" class="btn btn-outline-primary btn-sm">Edit Order</a>
+        <% } else { %>
+          <a href="<%= owner.backUrl %>" class="btn btn-outline-primary btn-sm">Edit Requirements</a>
+        <% } %>
       </div>
 
       <div class="card-body">
+        <% if (hasUnmapped) { %>
+          <div class="alert alert-danger small mb-3">
+            Some items in this order aren't linked to a product.
+            <a href="<%= owner.basePath %>/edit" class="alert-link">Edit the order</a> and select a product for every item before generating the PI.
+          </div>
+        <% } %>
+
         <% if (requirements.length) { %>
           <div class="table-responsive">
             <table class="table table-bordered table-sm align-middle mb-0">
               <thead class="table-light">
                 <tr>
                   <th class="text-center" style="width: 48px;">#</th>
-                  <th>Type</th>
+                  <% if (isOrder) { %><th>SKU</th><% } else { %><th>Type</th><% } %>
                   <th>Item</th>
                   <th>Color</th>
                   <th class="text-end">Qty</th>
-                  <th class="text-end">Unit Price</th>
+                  <th class="text-end">Unit Price<% if (pricesIncludeGst) { %> <small class="text-muted fw-normal">(incl. GST)</small><% } %></th>
                   <th class="text-end">Shipping</th>
                   <th class="text-end">Total</th>
                 </tr>
               </thead>
               <tbody>
                 <% requirements.forEach((r, i) => { %>
-                  <tr>
+                  <tr class="<%= r.mapped ? '' : 'table-danger' %>">
                     <td class="text-center"><%= i + 1 %></td>
-                    <td><span class="badge bg-light text-dark border"><%= r.type %></span></td>
-                    <td class="fw-semibold"><%= r.name %></td>
+                    <% if (isOrder) { %>
+                      <td><code><%= r.sku || '-' %></code></td>
+                    <% } else { %>
+                      <td><span class="badge bg-light text-dark border"><%= r.type %></span></td>
+                    <% } %>
+                    <td class="fw-semibold">
+                      <%= r.name %>
+                      <% if (!r.mapped) { %><span class="badge bg-danger ms-1">No product</span><% } %>
+                    </td>
                     <td><%= r.colorName || '-' %></td>
                     <td class="text-end"><%= r.quantity %></td>
                     <td class="text-end"><%= money(r.unitPrice) %></td>
@@ -82,21 +101,21 @@
               </tbody>
               <tfoot>
                 <tr>
-                  <td colspan="7" class="text-end fw-semibold">Items Total</td>
+                  <td colspan="7" class="text-end fw-semibold">Items Total<% if (pricesIncludeGst) { %> <small class="text-muted fw-normal">(incl. GST)</small><% } %></td>
                   <td class="text-end fw-bold"><%= money(requirementsSubTotal) %></td>
                 </tr>
               </tfoot>
             </table>
           </div>
         <% } else { %>
-          <p class="text-muted text-center mb-0 py-3">No requirements added on this lead yet.</p>
+          <p class="text-muted text-center mb-0 py-3">No <%= isOrder ? 'items in this order' : 'requirements added on this lead' %> yet.</p>
         <% } %>
       </div>
     </div>
 
-    <%- include('../partials/invoiceDetails', { doc: null }) %>
+    <%- include('../partials/invoiceDetails', { doc: prefill ? { paymentMode: prefill.paymentMode } : null }) %>
 
-    <%- include('../partials/invoiceDiscount', { gstEnabled: true, discountType: 'NONE', discountValue: 0, subTotal: requirementsSubTotal }) %>
+    <%- include('../partials/invoiceDiscount', { gstEnabled: true, discountType: 'NONE', discountValue: 0, subTotal: requirementsSubTotal, subTotalExGst }) %>
 
     <!-- NOTES -->
     <div class="card shadow-sm p-3 mb-4">
@@ -108,8 +127,8 @@
 
     <!-- ACTIONS -->
     <div class="text-end">
-      <a href="/leads/<%= lead._id %>" class="btn btn-secondary me-2">Cancel</a>
-      <button class="btn btn-primary">Generate Proforma Invoice</button>
+      <a href="<%= owner.backUrl %>" class="btn btn-secondary me-2">Cancel</a>
+      <button class="btn btn-primary" <%= hasUnmapped ? 'disabled' : '' %>>Generate Proforma Invoice</button>
     </div>
 
   </form>

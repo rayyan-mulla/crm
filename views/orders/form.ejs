@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title><%= mode === 'edit' ? 'Edit Order' : 'New Order' %> - Olive Chairs ERP</title>
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+
+  <style>
+    .remove-row { cursor: pointer; }
+    .item-card { background: #fafafa; }
+  </style>
+</head>
+
+<body>
+<%- include('../partials/navbar', { user, activePage }) %>
+
+<%
+  const isEdit = mode === 'edit';
+  const c = order.customer || {};
+  const items = (order.items && order.items.length) ? order.items : [{ quantity: 1 }];
+  const val = (v) => (v === undefined || v === null) ? '' : v;
+  const idOf = (v) => val(v && v._id ? v._id : v);
+  const cancelUrl = isEdit ? '/orders/' + order._id : '/orders';
+  const safeJson = (data) => JSON.stringify(data).replace(/</g, '\\u003c');
+%>
+
+<div class="container py-5">
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <h3 class="mb-0"><%= isEdit ? 'Edit Order' : 'New Order' %></h3>
+  </div>
+
+  <% if (error) { %>
+    <div class="alert alert-danger alert-dismissible fade show">
+      <%= error %>
+      <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+  <% } %>
+
+  <% if (hasDocuments) { %>
+    <div class="alert alert-warning small">
+      This order already has a Proforma Invoice. Changes here don't update existing PIs or invoices; edit those separately if needed.
+    </div>
+  <% } %>
+
+  <form method="POST" action="<%= isEdit ? '/orders/' + order._id + '/edit' : '/orders' %>" id="orderForm">
+
+    <!-- ORDER DETAILS -->
+    <div class="card shadow-sm p-3 mb-4">
+      <div class="card-header bg-white border-0 d-flex justify-content-between align-items-center">
+        <h5 class="mb-0">Order Details</h5>
+      </div>
+
+      <div class="card-body">
+        <div class="row g-3">
+
+          <!-- Channel -->
+          <div class="col-md-4 col-lg">
+            <label class="form-label text-muted small fw-semibold">Channel</label>
+            <select name="channel" id="channelSelect" class="form-select" required>
+              <option value="">Select Channel</option>
+              <% channels.forEach(ch => { %>
+                <option value="<%= ch %>" <%= order.channel === ch ? 'selected' : '' %>><%= CHANNEL_LABELS[ch] %></option>
+              <% }) %>
+            </select>
+          </div>
+
+          <!-- Marketplace Order ID -->
+          <div class="col-md-4 col-lg">
+            <label class="form-label text-muted small fw-semibold">Marketplace Order ID</label>
+            <input type="text" name="externalOrderId" class="form-control" maxlength="100" required
+              value="<%= val(order.externalOrderId) %>" placeholder="Order ID from the seller panel">
+          </div>
+
+          <!-- Order Date -->
+          <div class="col-md-4 col-lg">
+            <label class="form-label text-muted small fw-semibold">Order Date</label>
+            <input type="date" name="orderDate" class="form-control" required value="<%= toDateInput(order.orderDate) %>">
+          </div>
+
+          <!-- Dispatch By -->
+          <div class="col-md-4 col-lg">
+            <label class="form-label text-muted small fw-semibold">Dispatch By</label>
+            <input type="date" name="dispatchBy" class="form-control" value="<%= toDateInput(order.dispatchBy) %>">
+          </div>
+
+          <!-- Status -->
+          <div class="col-md-4 col-lg">
+            <label class="form-label text-muted small fw-semibold">Status</label>
+            <select name="status" class="form-select">
+              <% statuses.forEach(s => { %>
+                <option value="<%= s %>" <%= (order.status || 'NEW') === s ? 'selected' : '' %>><%= STATUS_LABELS[s] %></option>
+              <% }) %>
+            </select>
+          </div>
+
+        </div>
+
+        <div class="row g-3 mt-1">
+
+          <!-- Payment -->
+          <div class="col-md-3">
+            <label class="form-label text-muted small fw-semibold">Payment</label>
+            <select name="paymentMethod" class="form-select">
+              <% payments.forEach(p => { %>
+                <option value="<%= p %>" <%= (order.paymentMethod || 'PREPAID') === p ? 'selected' : '' %>><%= PAYMENT_LABELS[p] %></option>
+              <% }) %>
+            </select>
+          </div>
+
+          <!-- Fulfillment -->
+          <div class="col-md-3">
+            <label class="form-label text-muted small fw-semibold">Fulfillment</label>
+            <input type="text" name="fulfillment" class="form-control" list="fulfillmentList" maxlength="100"
+              value="<%= val(order.fulfillment) %>" placeholder="e.g. Easy Ship, Self Ship">
+            <datalist id="fulfillmentList"></datalist>
+          </div>
+
+          <!-- Courier -->
+          <div class="col-md-3">
+            <label class="form-label text-muted small fw-semibold">Courier</label>
+            <input type="text" name="courier" class="form-control" maxlength="100"
+              value="<%= val(order.courier) %>" placeholder="e.g. Delhivery, Ekart">
+          </div>
+
+          <!-- Tracking -->
+          <div class="col-md-3">
+            <label class="form-label text-muted small fw-semibold">AWB / Tracking ID</label>
+            <input type="text" name="trackingId" class="form-control" maxlength="100" value="<%= val(order.trackingId) %>">
+          </div>
+
+        </div>
+
+        <div class="form-text mt-2" id="channelNote"></div>
+      </div>
+    </div>
+
+    <!-- CUSTOMER -->
+    <div class="card shadow-sm p-3 mb-4">
+      <div class="card-header bg-white border-0 d-flex justify-content-between align-items-center">
+        <h5 class="mb-0">Customer &amp; Delivery Address</h5>
+      </div>
+
+      <div class="card-body">
+        <div class="row g-3">
+          <div class="col-md-4">
+            <label class="form-label text-muted small fw-semibold">Customer Name</label>
+            <input type="text" name="customer[name]" class="form-control" required value="<%= val(c.name) %>">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label text-muted small fw-semibold">Phone</label>
+            <input type="text" name="customer[phone]" class="form-control" value="<%= val(c.phone) %>">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label text-muted small fw-semibold">Email</label>
+            <input type="email" name="customer[email]" class="form-control" value="<%= val(c.email) %>">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label text-muted small fw-semibold">Address Line 1</label>
+            <input type="text" name="customer[line1]" class="form-control" required value="<%= val(c.line1) %>">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label text-muted small fw-semibold">Address Line 2</label>
+            <input type="text" name="customer[line2]" class="form-control" value="<%= val(c.line2) %>">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label text-muted small fw-semibold">City</label>
+            <input type="text" name="customer[city]" class="form-control" required value="<%= val(c.city) %>">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label text-muted small fw-semibold">State</label>
+            <input type="text" name="customer[state]" class="form-control" list="stateList" required
+              value="<%= val(c.state) %>" placeholder="Select or type state">
+            <datalist id="stateList">
+              <% states.forEach(s => { %><option value="<%= s %>"><% }) %>
+            </datalist>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label text-muted small fw-semibold">Pincode</label>
+            <input type="text" name="customer[pincode]" class="form-control" inputmode="numeric" pattern="\d{6}" maxlength="6" value="<%= val(c.pincode) %>">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ITEMS -->
+    <div class="card shadow-sm p-3 mb-4">
+      <div class="card-header bg-white border-0 d-flex justify-content-between align-items-center">
+        <h5 class="mb-0">Order Items</h5>
+        <button type="button" id="addRow" class="btn btn-outline-primary btn-sm">+ Add Item</button>
+      </div>
+
+      <div class="card-body">
+        <div id="itemsContainer">
+
+          <% items.forEach((item, index) => { %>
+            <div class="item-card border rounded p-3 mb-3">
+              <input type="hidden" data-field="itemId" value="<%= idOf(item._id) %>">
+              <input type="hidden" data-field="title" value="<%= val(item.title) %>">
+
+              <div class="row g-2 align-items-end">
+
+                <!-- Product -->
+                <div class="col-md-3">
+                  <label class="form-label text-muted small">Product</label>
+                  <select class="form-select productSelect" data-field="product" data-selected="<%= idOf(item.product) %>" required></select>
+                </div>
+
+                <!-- Color -->
+                <div class="col-md-2">
+                  <label class="form-label text-muted small">Color <span class="stockHint ms-1"></span></label>
+                  <select class="form-select colorSelect" data-field="colorId" data-selected="<%= idOf(item.colorId) %>"></select>
+                </div>
+
+                <!-- Marketplace SKU -->
+                <div class="col-md-2">
+                  <label class="form-label text-muted small">Marketplace SKU</label>
+                  <input type="text" class="form-control" data-field="sku" maxlength="100" value="<%= val(item.sku) %>" placeholder="Optional">
+                </div>
+
+                <!-- Qty -->
+                <div class="col-md-1">
+                  <label class="form-label text-muted small">Qty</label>
+                  <input type="number" class="form-control qty" data-field="quantity" min="1" step="1" required value="<%= val(item.quantity) || 1 %>">
+                </div>
+
+                <!-- Selling Price -->
+                <div class="col-md-2">
+                  <label class="form-label text-muted small">Selling Price <small>(incl. GST)</small></label>
+                  <input type="number" class="form-control unitPrice" data-field="unitPrice" min="0" step="0.01" required value="<%= val(item.unitPrice) %>" placeholder="0">
+                </div>
+
+                <!-- Shipping -->
+                <div class="col-md-1">
+                  <label class="form-label text-muted small">Shipping</label>
+                  <input type="number" class="form-control shipping" data-field="shippingCharge" min="0" step="0.01" value="<%= val(item.shippingCharge) %>" placeholder="0">
+                </div>
+
+                <!-- Remove -->
+                <div class="col-md-1 text-end">
+                  <button type="button" class="btn btn-outline-danger remove-row">✕</button>
+                </div>
+
+              </div>
+            </div>
+          <% }) %>
+
+        </div>
+
+        <!-- TOTALS -->
+        <div class="row">
+          <div class="col-md-6 col-lg-4 ms-auto">
+            <div class="border rounded p-3 bg-white">
+              <div class="d-flex justify-content-between py-1">
+                <span class="text-muted">Items Total <small>(<span id="unitCount">0</span> units, incl. GST)</small></span>
+                <span class="fw-semibold" id="itemsTotal">₹0.00</span>
+              </div>
+              <div class="d-flex justify-content-between py-1">
+                <span class="text-muted">Shipping</span>
+                <span class="fw-semibold" id="shippingTotal">₹0.00</span>
+              </div>
+              <div class="d-flex justify-content-between align-items-center border-top mt-2 pt-2">
+                <span class="fw-semibold">Order Total</span>
+                <span class="fs-5 fw-bold text-primary" id="grandTotal">₹0.00</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- NOTES -->
+    <div class="card shadow-sm p-3 mb-4">
+      <div class="card-body">
+        <label class="form-label fw-semibold">Notes</label>
+        <textarea name="notes" class="form-control" rows="3" maxlength="2000"
+          placeholder="Packing, courier or customer notes (not sent to the marketplace)"><%= val(order.notes) %></textarea>
+      </div>
+    </div>
+
+    <!-- SUBMIT -->
+    <div class="text-end mt-4">
+      <a href="<%= cancelUrl %>" class="btn btn-secondary me-2">Cancel</a>
+      <button class="btn btn-primary">Save Order</button>
+    </div>
+
+  </form>
+</div>
+
+<script>
+  const PRODUCTS = <%- safeJson(products) %>;
+  const FULFILLMENT_OPTIONS = <%- safeJson(fulfillmentOptions) %>;
+  const INTERNAL_CHANNELS = <%- safeJson(INTERNAL_CHANNELS) %>;
+  const CHANNEL_LABELS = <%- safeJson(CHANNEL_LABELS) %>;
+  const productById = Object.fromEntries(PRODUCTS.map(p => [p._id, p]));
+
+  const form = document.getElementById('orderForm');
+  const container = document.getElementById('itemsContainer');
+  const money = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  function option(value, label, selected) {
+    const o = document.createElement('option');
+    o.value = value;
+    o.textContent = label;
+    if (selected) o.selected = true;
+    return o;
+  }
+
+  /* PRODUCTS */
+  function populateProducts(row) {
+    const select = row.querySelector('.productSelect');
+    const selected = select.dataset.selected || '';
+    select.innerHTML = '';
+    select.appendChild(option('', 'Select Product', !selected));
+    PRODUCTS.forEach(p => select.appendChild(option(p._id, p.name, p._id === selected)));
+    select.dataset.selected = '';
+  }
+
+  /* COLORS FOR PRODUCT (inactive colours only when already selected) */
+  function populateColors(row) {
+    const select = row.querySelector('.colorSelect');
+    const selected = select.dataset.selected || '';
+    const product = productById[row.querySelector('.productSelect').value];
+    const colors = product ? product.colors.filter(c => c.isActive || c._id === selected) : [];
+
+    select.innerHTML = '';
+    select.appendChild(option('', product && !colors.length ? 'No Colors' : 'Select Color', !selected));
+    colors.forEach(c => select.appendChild(option(c._id, c.name, c._id === selected)));
+    select.disabled = !colors.length;
+    select.required = colors.length > 0;
+    select.dataset.selected = '';
+    updateStockHint(row);
+  }
+
+  function updateStockHint(row) {
+    const product = productById[row.querySelector('.productSelect').value];
+    const color = product && product.colors.find(c => c._id === row.querySelector('.colorSelect').value);
+    const hint = row.querySelector('.stockHint');
+    if (!color) { hint.textContent = ''; hint.className = 'stockHint ms-1'; return; }
+    const qty = Number(row.querySelector('.qty').value) || 0;
+    hint.textContent = '(Stock: ' + color.stock + ')';
+    hint.className = 'stockHint ms-1 ' + (color.stock >= qty ? 'text-success' : 'text-danger');
+  }
+
+  /* TOTALS */
+  function calculateGrandTotal() {
+    let items = 0;
+    let shipping = 0;
+    let units = 0;
+    container.querySelectorAll('.item-card').forEach(row => {
+      const qty = Number(row.querySelector('.qty').value) || 0;
+      units += qty;
+      items += qty * (Number(row.querySelector('.unitPrice').value) || 0);
+      shipping += Number(row.querySelector('.shipping').value) || 0;
+    });
+    document.getElementById('unitCount').textContent = units;
+    document.getElementById('itemsTotal').textContent = money(items);
+    document.getElementById('shippingTotal').textContent = money(shipping);
+    document.getElementById('grandTotal').textContent = money(items + shipping);
+  }
+
+  /* Inputs post as items[n][field]; renumber so indexes stay contiguous after add/remove */
+  function renumber() {
+    container.querySelectorAll('.item-card').forEach((row, idx) => {
+      row.querySelectorAll('[data-field]').forEach(el => { el.name = `items[${idx}][${el.dataset.field}]`; });
+    });
+  }
+
+  /* EVENT LISTENERS */
+  container.addEventListener('change', (e) => {
+    const row = e.target.closest('.item-card');
+    if (!row) return;
+    if (e.target.classList.contains('productSelect')) populateColors(row);
+    if (e.target.classList.contains('colorSelect')) updateStockHint(row);
+  });
+
+  container.addEventListener('input', (e) => {
+    const row = e.target.closest('.item-card');
+    if (!row) return;
+    if (e.target.classList.contains('qty')) updateStockHint(row);
+    calculateGrandTotal();
+  });
+
+  /* ADD ROW */
+  document.getElementById('addRow').addEventListener('click', () => {
+    const newRow = container.querySelector('.item-card').cloneNode(true);
+    newRow.querySelectorAll('input').forEach(el => { el.value = ''; });
+    newRow.querySelector('.qty').value = 1;
+    newRow.querySelector('.productSelect').dataset.selected = '';
+    newRow.querySelector('.colorSelect').dataset.selected = '';
+    container.appendChild(newRow);
+    populateProducts(newRow);
+    populateColors(newRow);
+    renumber();
+    calculateGrandTotal();
+  });
+
+  /* REMOVE ROW */
+  container.addEventListener('click', (e) => {
+    if (!e.target.classList.contains('remove-row')) return;
+    if (container.querySelectorAll('.item-card').length > 1) {
+      e.target.closest('.item-card').remove();
+      renumber();
+      calculateGrandTotal();
+    }
+  });
+
+  /* CHANNEL HINTS */
+  const channelSelect = document.getElementById('channelSelect');
+  function onChannelChange() {
+    const channel = channelSelect.value;
+    const list = document.getElementById('fulfillmentList');
+    list.innerHTML = '';
+    (FULFILLMENT_OPTIONS[channel] || []).forEach(v => list.appendChild(option(v, v)));
+
+    document.getElementById('channelNote').textContent = !channel ? ''
+      : INTERNAL_CHANNELS.includes(channel)
+        ? CHANNEL_LABELS[channel] + ' issues the GST invoice to the buyer, so PIs/invoices for this order are internal records only.'
+        : CHANNEL_LABELS[channel] + ' is our own store, so PIs/invoices for this order are regular GST documents.';
+  }
+  channelSelect.addEventListener('change', onChannelChange);
+
+  form.addEventListener('submit', renumber);
+
+  /* INITIAL */
+  container.querySelectorAll('.item-card').forEach(row => {
+    populateProducts(row);
+    populateColors(row);
+  });
+  renumber();
+  calculateGrandTotal();
+  onChannelChange();
+</script>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

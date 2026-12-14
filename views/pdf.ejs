@@ -461,6 +461,30 @@
         </td>
       </tr>
     </table>
+
+    <%
+      const channelName = { AMAZON: 'Amazon', FLIPKART: 'Flipkart', SHOPIFY: 'Shopify' }[pi.channel] || 'the marketplace';
+      const marketplaceOrderId = pi.order && pi.order.externalOrderId ? pi.order.externalOrderId : '';
+    %>
+    <% if (pi.isInternal) { %>
+      <table class="section">
+        <tr>
+          <td class="compact-text">
+            <strong>Marketplace order:</strong> <%= channelName %><%= marketplaceOrderId ? ' #' + marketplaceOrderId : '' %><br />
+            <strong>Internal document for records and dispatch only.</strong>
+            The GST tax invoice for this sale is issued to the buyer by <%= channelName %>.
+          </td>
+        </tr>
+      </table>
+    <% } else if (pi.order && marketplaceOrderId) { %>
+      <table class="section">
+        <tr>
+          <td class="compact-text">
+            <strong><%= channelName %> order:</strong> #<%= marketplaceOrderId %>
+          </td>
+        </tr>
+      </table>
+    <% } %>
   <% } %>
 
   <!-- ================= ITEMS ================= -->
