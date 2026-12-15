@@ -1,0 +1,142 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title><%= dispatch.dispatchNo %> - Packing List</title>
+  <%- include('_styles') %>
+</head>
+<body>
+<%
+  const c = dispatch.customer || {};
+  const totalBoxes = dispatch.boxes.length;
+  const looseChairs = dispatch.looseItems.reduce((s, i) => s + (i.quantity || 0), 0);
+  const knownWeight = boxDetails.reduce((s, b) => s + (Number(b.weightKg) || 0), 0);
+%>
+
+<% if (dispatch.status === 'CANCELLED') { %>
+  <div class="cancelled">CANCELLED on <%= fmtDate(dispatch.cancelledAt) %></div>
+<% } %>
+
+<table class="section">
+  <tr>
+    <td width="50%" class="compact-text">
+      <span class="sub-heading">From</span>
+      <%- include('_company') %>
+    </td>
+    <td width="50%" class="compact-text">
+      <span class="sub-heading"><%= parties.length > 1 ? 'Delivery Point' : 'Ship To' %></span>
+      <% if (!c.name && parties.length > 1) { %>
+        <strong>Multiple consignees</strong><br />
+        Each section below shows its own ship-to address.
+      <% } else { %>
+        <strong><%= c.name || '-' %></strong><br />
+        <% if (c.address) { %><%= c.address %><br /><% } %>
+        <% if (c.city || c.state || c.pincode) { %><%= [c.city, c.state].filter(Boolean).join(', ') %><%= c.pincode ? ' - ' + c.pincode : '' %><br /><% } %>
+        <strong>Phone:</strong> <%= c.phone || '-' %>
+      <% } %>
+    </td>
+  </tr>
+  <tr>
+    <td class="compact-text">
+      <strong>Dispatch No:</strong> <%= dispatch.dispatchNo %><br />
+      <strong>Date:</strong> <%= fmtDate(dispatch.dispatchDate) %><br />
+      <strong>Channel:</strong> <%= channelLabel %><%= dispatch.reference ? ' · ' + dispatch.reference : '' %>
+    </td>
+    <td class="compact-text">
+      <strong>Courier:</strong> <%= dispatch.courierName || '-' %><%= dispatch.trackingNo ? ' · AWB/LR ' + dispatch.trackingNo : '' %><br />
+      <strong>Vehicle:</strong> <%= [dispatch.vehicleType, dispatch.vehicleNumber].filter(Boolean).join(' · ') || '-' %><br />
+      <strong>Packages:</strong> <%= totalBoxes %> box(es)<%= looseChairs ? ' + ' + looseChairs + ' unpacked chair(s)' : '' %>
+    </td>
+  </tr>
+</table>
+
+<% groups.forEach(g => { const gp = g.party; const gc = gp ? (gp.customer || {}) : null; const groupBoxes = g.boxes.length; %>
+  <% if (gp) { %>
+    <table class="section">
+      <tr>
+        <th class="compact-text" style="text-align:left">
+          <%= gp.label %><%= gp.invoiceNo ? ' · Invoice ' + gp.invoiceNo : '' %> &nbsp;·&nbsp; Ship to: <%= gc.name || '-' %><%= gc.city ? ', ' + gc.city : '' %><%= gc.pincode ? ' - ' + gc.pincode : '' %><%= gc.phone ? ' · ' + gc.phone : '' %>
+        </th>
+      </tr>
+    </table>
+  <% } else if (groups.length > 1) { %>
+    <table class="section"><tr><th style="text-align:left">Not assigned to an order / lead</th></tr></table>
+  <% } %>
+
+  <% if (groupBoxes) { %>
+    <table class="section">
+      <thead>
+        <tr>
+          <th width="11%">Box</th>
+          <th width="17%">Box No</th>
+          <th width="22%">Type / Size</th>
+          <th>Product</th>
+          <th width="14%">Colour</th>
+          <th width="8%" class="text-right">Qty</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% g.boxes.forEach((b, idx) => { %>
+          <% b.items.forEach((i, lineIdx) => { %>
+            <tr class="<%= lineIdx === 0 && idx > 0 ? 'box-group' : '' %>">
+              <% if (lineIdx === 0) { %>
+                <td rowspan="<%= b.items.length %>" class="text-bold"><%= idx + 1 %> of <%= groupBoxes %></td>
+                <td rowspan="<%= b.items.length %>" class="text-bold"><%= b.boxNo %></td>
+                <td rowspan="<%= b.items.length %>">
+                  <%= BOX_TYPE_LABELS[b.boxType] || b.boxType %>
+                  <% if (b.dimensions || b.weightKg) { %>
+                    <br /><span class="muted"><%= [b.dimensions ? b.dimensions + ' cm' : '', b.weightKg ? b.weightKg + ' kg' : ''].filter(Boolean).join(' · ') %></span>
+                  <% } %>
+                </td>
+              <% } %>
+              <td><%= i.productName %></td>
+              <td><%= i.colorName %></td>
+              <td class="text-right"><%= i.quantity %></td>
+            </tr>
+          <% }) %>
+        <% }) %>
+      </tbody>
+    </table>
+  <% } %>
+
+  <% if (g.loose.length) { %>
+    <table class="section">
+      <thead>
+        <tr><th colspan="3">Unpacked Chairs (not in a box)</th></tr>
+        <tr>
+          <th>Product</th>
+          <th width="25%">Colour</th>
+          <th width="10%" class="text-right">Qty</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% g.loose.forEach(i => { %>
+          <tr>
+            <td><%= i.productName %></td>
+            <td><%= i.colorName %></td>
+            <td class="text-right"><%= i.quantity %></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  <% } %>
+<% }) %>
+
+<table class="section">
+  <tr>
+    <td width="25%"><strong>Total Boxes:</strong> <%= totalBoxes %></td>
+    <td width="25%"><strong>Unpacked Chairs:</strong> <%= looseChairs %></td>
+    <td width="25%"><strong>Total Chairs:</strong> <%= dispatch.totalChairs %></td>
+    <td width="25%"><strong>Known Weight:</strong> <%= knownWeight ? knownWeight + ' kg' : '-' %></td>
+  </tr>
+</table>
+
+<table class="section">
+  <tr>
+    <td width="50%" class="sign-box"><strong>Packed &amp; Checked By</strong></td>
+    <td width="50%" class="sign-box"><strong>Received By</strong><br /><span class="muted">Signature, Name &amp; Date</span></td>
+  </tr>
+</table>
+
+</body>
+</html>

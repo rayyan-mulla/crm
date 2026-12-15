@@ -1,0 +1,840 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title><%= mode === 'edit' ? 'Edit Dispatch' : 'New Dispatch' %> - Olive Chairs ERP</title>
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+
+  <style>
+    .item-card { background: #fafafa; }
+    .pick-list { max-height: 320px; overflow-y: auto; }
+    .party-search { position: relative; }
+    .party-results { position: absolute; top: 100%; left: 0; right: 0; z-index: 1015; max-height: 340px; overflow-y: auto; }
+    .party-results .list-group-item { cursor: pointer; }
+    .pick-list tr.match td { background-color: #e8f4ff; }
+    .pick-list tr.selected td { background-color: #f1f8f1; }
+    .channel-badge-B2B { background-color: #6f42c1; color: #fff; }
+    .channel-badge-AMAZON { background-color: #ff9900; color: #111; }
+    .channel-badge-FLIPKART { background-color: #2874f0; color: #fff; }
+    .channel-badge-SHOPIFY { background-color: #95bf47; color: #111; }
+  </style>
+</head>
+
+<body>
+<%- include('../partials/navbar', { user, activePage }) %>
+
+<%
+  const isEdit = mode === 'edit';
+  const val = (v) => (v === undefined || v === null) ? '' : v;
+  const c = dispatch.customer || {};
+  const partyInvoice = dispatch.partyInvoice || {};
+  const partyAddress = dispatch.partyAddress || {};
+  const shipTo = (a) => [a.address, a.city, a.state].filter(Boolean).join(', ') + (a.pincode ? ' - ' + a.pincode : '');
+  const linkedCount = isEdit ? (dispatch.parties || []).length : selectedParties.length;
+  const multiParty = linkedCount > 1;
+  const checkedBoxes = new Set((dispatch.boxIds || []).map(String));
+  const boxParty = dispatch.boxParty || {};
+  const looseItems = dispatch.looseItems || [];
+  const safeJson = (data) => JSON.stringify(data).replace(/</g, '\\u003c');
+%>
+
+<div class="container py-5">
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <h3 class="mb-0"><%= isEdit ? 'Edit Dispatch ' + dispatch.dispatchNo : 'New Dispatch' %></h3>
+  </div>
+
+  <% if (error) { %>
+    <div class="alert alert-danger alert-dismissible fade show">
+      <%= error %>
+      <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+  <% } %>
+
+  <% if (isEdit) { %>
+    <div class="alert alert-info small">
+      Orders, boxes and chairs can't be changed after dispatch. To change them, cancel this dispatch (stock is restored) and create a new one.
+    </div>
+  <% } %>
+
+  <form method="POST" action="<%= isEdit ? '/warehouse/dispatches/' + dispatch._id + '/edit' : '/warehouse/dispatches' %>" id="dispatchForm">
+
+    <!-- DISPATCH DETAILS -->
+    <div class="card shadow-sm p-3 mb-4">
+      <div class="card-header bg-white border-0 d-flex justify-content-between align-items-center">
+        <h5 class="mb-0">Dispatch Details</h5>
+      </div>
+      <div class="card-body">
+        <div class="row g-3">
+          <div class="col-md-4">
+            <label class="form-label text-muted small fw-semibold">Dispatch Date</label>
+            <input type="date" name="dispatchDate" class="form-control" required value="<%= toDateInput(dispatch.dispatchDate) %>">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label text-muted small fw-semibold">Channel</label>
+            <% if (isEdit) { %>
+              <input type="text" class="form-control" value="<%= DISPATCH_CHANNEL_LABELS[dispatch.channel] %>" disabled>
+            <% } else { %>
+              <select name="channel" id="channelSelect" class="form-select">
+                <option value="">Select Channel</option>
+                <% MANUAL_CHANNELS.forEach(ch => { %>
+                  <option value="<%= ch %>" <%= dispatch.channel === ch ? 'selected' : '' %>><%= DISPATCH_CHANNEL_LABELS[ch] %></option>
+                <% }) %>
+                <option value="MIXED" hidden>Mixed</option>
+              </select>
+              <div class="form-text" id="channelHint">Set automatically from the orders / leads you select.</div>
+            <% } %>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label text-muted small fw-semibold">Reference</label>
+            <input type="text" name="reference" class="form-control" maxlength="100" value="<%= val(dispatch.reference) %>" placeholder="PO / invoice / pickup no. (optional)">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ORDERS & LEADS -->
+    <div class="card shadow-sm p-3 mb-4">
+      <div class="card-header bg-white border-0 d-flex justify-content-between align-items-center">
+        <h5 class="mb-0">Orders &amp; Leads</h5>
+        <% if (!isEdit) { %><span class="small text-muted"><span id="partyCount">0</span> selected</span><% } %>
+      </div>
+      <div class="card-body">
+        <% if (isEdit) { %>
+          <% if ((dispatch.parties || []).length) { %>
+            <div class="table-responsive">
+              <table class="table table-bordered table-sm align-middle mb-0">
+                <thead class="table-light">
+                  <tr><th>Order / Lead</th><th>Ship To</th><th style="width:220px">Invoice No</th></tr>
+                </thead>
+                <tbody id="selectedParties">
+                  <% dispatch.parties.forEach(p => { const a = p.customer || {}; %>
+                    <tr class="party-row" data-key="<%= p.key %>">
+                      <td class="text-nowrap"><span class="badge channel-badge-<%= p.channel %> me-1"><%= DISPATCH_CHANNEL_LABELS[p.channel] || p.channel %></span><%= p.label %></td>
+                      <td class="small">
+                        <div class="ship-summary"><strong><%= a.name || '-' %></strong> <%= shipTo(a) %></div>
+                        <button type="button" class="btn btn-link btn-sm p-0 edit-address">Edit address</button>
+                      </td>
+                      <td>
+                        <input type="text" class="form-control form-control-sm" name="partyInvoice[<%= p.key %>]" maxlength="50" value="<%= val(p.invoiceNo) %>" placeholder="Invoice no.">
+                      </td>
+                    </tr>
+                    <%- include('_partyAddress', { partyKey: p.key, address: a, colspan: 3, open: false }) %>
+                  <% }) %>
+                </tbody>
+              </table>
+            </div>
+          <% } else { %>
+            <p class="text-muted mb-0">Not linked to any order or lead.</p>
+          <% } %>
+        <% } else { %>
+          <div class="row g-2">
+            <div class="col-md-8 party-search">
+              <input type="text" id="partySearch" class="form-control form-control-sm" autocomplete="off"
+                placeholder="Search order ID, customer name, city or phone to add">
+              <div class="party-results list-group shadow-sm d-none" id="partyResults"></div>
+            </div>
+            <div class="col-md-4">
+              <select id="partyType" class="form-select form-select-sm">
+                <option value="">Orders &amp; Leads</option>
+                <option value="ORDER">Marketplace Orders</option>
+                <option value="LEAD">B2B Leads</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-text mb-3">
+            Shows open marketplace orders (New / Ready to Ship) and leads marked "Deal Done". Orders and leads can be mixed in one dispatch.
+          </div>
+
+          <div class="table-responsive <%= selectedParties.length ? '' : 'd-none' %>" id="selectedWrap">
+            <table class="table table-bordered table-sm align-middle mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th>Order / Lead</th>
+                  <th>Ship To</th>
+                  <th style="width:220px">Invoice No</th>
+                  <th style="width:48px"></th>
+                </tr>
+              </thead>
+              <tbody id="selectedParties">
+                <% selectedParties.forEach(p => { const a = partyAddress[p.key] || p.customer; %>
+                  <tr class="party-row" data-key="<%= p.key %>">
+                    <td class="text-nowrap">
+                      <input type="hidden" name="parties" value="<%= p.key %>">
+                      <span class="badge channel-badge-<%= p.channel %> me-1"><%= DISPATCH_CHANNEL_LABELS[p.channel] %></span>
+                      <span class="fw-semibold"><%= p.shortLabel %></span>
+                      <% if (p.details) { %><div class="small text-muted"><%= p.details %></div><% } %>
+                    </td>
+                    <td class="small">
+                      <div class="ship-summary"><strong><%= a.name || '-' %></strong> <%= shipTo(a) %></div>
+                      <% if (!a.address) { %><div class="text-warning address-missing">Street address missing</div><% } %>
+                      <button type="button" class="btn btn-link btn-sm p-0 edit-address">Edit address</button>
+                    </td>
+                    <td>
+                      <input type="text" class="form-control form-control-sm" name="partyInvoice[<%= p.key %>]" maxlength="50"
+                        list="inv-<%= p.key.replace(':', '-') %>" value="<%= val(partyInvoice[p.key] !== undefined ? partyInvoice[p.key] : p.invoices[0]) %>" placeholder="Invoice no.">
+                      <datalist id="inv-<%= p.key.replace(':', '-') %>">
+                        <% p.invoices.forEach(n => { %><option value="<%= n %>"><% }) %>
+                      </datalist>
+                    </td>
+                    <td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger remove-party" title="Remove">✕</button></td>
+                  </tr>
+                  <%- include('_partyAddress', { partyKey: p.key, address: a, colspan: 4, open: !!partyAddress[p.key] && !a.address }) %>
+                <% }) %>
+              </tbody>
+            </table>
+          </div>
+          <p class="text-muted small mb-0 <%= selectedParties.length ? 'd-none' : '' %>" id="noParties">
+            No orders or leads linked yet. Search above to add one or more, or dispatch without linking.
+          </p>
+        <% } %>
+      </div>
+    </div>
+
+    <!-- CONSIGNEE -->
+    <div class="card shadow-sm p-3 mb-4">
+      <div class="card-header bg-white border-0 d-flex justify-content-between align-items-center">
+        <h5 class="mb-0" id="consigneeTitle"><%= multiParty ? 'Delivery Point (optional)' : (linkedCount ? 'Consignee (optional)' : 'Consignee') %></h5>
+      </div>
+      <div class="card-body">
+        <div class="row g-3">
+          <div class="col-md-4">
+            <label class="form-label text-muted small fw-semibold">Name</label>
+            <input type="text" name="customer[name]" data-customer="name" class="form-control" <%= linkedCount ? '' : 'required' %> value="<%= val(c.name) %>">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label text-muted small fw-semibold">Phone</label>
+            <input type="text" name="customer[phone]" data-customer="phone" class="form-control" value="<%= val(c.phone) %>">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label text-muted small fw-semibold">Pincode</label>
+            <input type="text" name="customer[pincode]" data-customer="pincode" class="form-control" maxlength="6" value="<%= val(c.pincode) %>">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label text-muted small fw-semibold">Address</label>
+            <input type="text" name="customer[address]" data-customer="address" class="form-control" value="<%= val(c.address) %>">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label text-muted small fw-semibold">City</label>
+            <input type="text" name="customer[city]" data-customer="city" class="form-control" value="<%= val(c.city) %>">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label text-muted small fw-semibold">State</label>
+            <input type="text" name="customer[state]" data-customer="state" class="form-control" value="<%= val(c.state) %>">
+          </div>
+        </div>
+        <div class="form-text mt-2" id="consigneeHelp">
+          <% if (multiParty) { %>
+            Optional: a common drop point such as a transporter hub or courier pickup. Each order's / lead's own ship-to address (above) is used on its box labels and packing list.
+          <% } else if (linkedCount === 1) { %>
+            Leave blank to ship to the selected order's / lead's address (above), or enter a different consignee.
+          <% } else { %>
+            Who receives this dispatch.
+          <% } %>
+        </div>
+      </div>
+    </div>
+
+    <% if (!isEdit) { %>
+      <!-- ORDER ITEMS (reference) -->
+      <div class="alert alert-light border small d-none" id="orderNeeds"></div>
+
+      <!-- BOXES -->
+      <div class="card shadow-sm p-3 mb-4">
+        <div class="card-header bg-white border-0 d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <h5 class="mb-0">Packed Boxes</h5>
+          <input type="text" id="boxFilter" class="form-control form-control-sm" style="max-width:260px" placeholder="Filter boxes by no. or product">
+        </div>
+        <div class="card-body">
+          <% if (boxOptions.length) { %>
+            <div class="table-responsive pick-list border rounded">
+              <table class="table table-sm table-hover align-middle mb-0">
+                <thead class="table-light sticky-top">
+                  <tr>
+                    <th style="width:40px"><input type="checkbox" class="form-check-input" id="selectAllBoxes" title="Select all visible"></th>
+                    <th>Box No</th>
+                    <th>Type</th>
+                    <th>Contents</th>
+                    <th class="text-end">Chairs</th>
+                    <th class="party-col" style="min-width:220px">For</th>
+                  </tr>
+                </thead>
+                <tbody id="boxRows">
+                  <% boxOptions.forEach(b => { %>
+                    <tr data-keys="<%= b.keys.join(',') %>" data-search="<%= (b.boxNo + ' ' + b.contents).toLowerCase() %>" data-chairs="<%= b.totalChairs %>">
+                      <td><input type="checkbox" class="form-check-input boxCheck" name="boxes" value="<%= b._id %>" <%= checkedBoxes.has(b._id) ? 'checked' : '' %>></td>
+                      <td class="fw-semibold text-nowrap"><%= b.boxNo %> <span class="badge bg-primary matchBadge d-none">Matches order</span></td>
+                      <td><span class="badge <%= b.boxType === 'CUSTOM' ? 'bg-info text-dark' : 'bg-light text-dark border' %>"><%= BOX_TYPE_LABELS[b.boxType] %></span></td>
+                      <td class="small"><%= b.contents %></td>
+                      <td class="text-end"><%= b.totalChairs %></td>
+                      <td class="party-col">
+                        <select class="form-select form-select-sm partySelect" name="boxParty[<%= b._id %>]" data-selected="<%= val(boxParty[b._id]) %>"></select>
+                      </td>
+                    </tr>
+                  <% }) %>
+                </tbody>
+              </table>
+            </div>
+          <% } else { %>
+            <p class="text-muted mb-0">No packed boxes in stock. <a href="/warehouse/packing/new">Pack chairs</a> or dispatch unpacked chairs below.</p>
+          <% } %>
+        </div>
+      </div>
+
+      <!-- UNPACKED CHAIRS -->
+      <div class="card shadow-sm p-3 mb-4">
+        <div class="card-header bg-white border-0 d-flex justify-content-between align-items-center">
+          <h5 class="mb-0">Unpacked Chairs</h5>
+          <button type="button" id="addRow" class="btn btn-outline-primary btn-sm">+ Add Item</button>
+        </div>
+        <div class="card-body">
+          <div id="itemsContainer">
+            <% looseItems.forEach(item => { %>
+              <div class="item-card border rounded p-3 mb-3">
+                <div class="row g-2 align-items-end">
+                  <div class="col-md-4 item-product">
+                    <label class="form-label text-muted small">Product</label>
+                    <select class="form-select productSelect" data-field="product" data-selected="<%= val(item.product) %>" required></select>
+                  </div>
+                  <div class="col-md-3">
+                    <label class="form-label text-muted small">Color <span class="availHint ms-1"></span></label>
+                    <select class="form-select colorSelect" data-field="colorId" data-selected="<%= val(item.colorId) %>" required></select>
+                  </div>
+                  <div class="col-md-1">
+                    <label class="form-label text-muted small">Qty</label>
+                    <input type="number" class="form-control qty" data-field="quantity" min="1" step="1" required value="<%= val(item.quantity) || 1 %>">
+                  </div>
+                  <div class="col-md-3 party-col">
+                    <label class="form-label text-muted small">For</label>
+                    <select class="form-select partySelect" data-field="party" data-selected="<%= val(item.party) %>"></select>
+                  </div>
+                  <div class="col-md-1 text-end">
+                    <button type="button" class="btn btn-outline-danger remove-row">✕</button>
+                  </div>
+                </div>
+              </div>
+            <% }) %>
+          </div>
+          <p class="text-muted small mb-0" id="noLoose">No unpacked chairs added. Use "+ Add Item" to dispatch chairs without a box.</p>
+
+          <!-- SUMMARY -->
+          <div class="row mt-3">
+            <div class="col-md-6 col-lg-4 ms-auto">
+              <div class="border rounded p-3 bg-white">
+                <div class="d-flex justify-content-between py-1">
+                  <span class="text-muted">Chairs in Boxes</span>
+                  <span class="fw-semibold" id="boxedChairs">0</span>
+                </div>
+                <div class="d-flex justify-content-between py-1">
+                  <span class="text-muted">Unpacked Chairs</span>
+                  <span class="fw-semibold" id="looseChairs">0</span>
+                </div>
+                <div class="d-flex justify-content-between py-1 border-top mt-1 pt-2">
+                  <span class="fw-semibold">Total Boxes</span>
+                  <span class="fw-bold" id="totalBoxes">0</span>
+                </div>
+                <div class="d-flex justify-content-between align-items-center">
+                  <span class="fw-semibold">Total Chairs</span>
+                  <span class="fs-5 fw-bold text-primary" id="totalChairs">0</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    <% } %>
+
+    <!-- TRANSPORT -->
+    <div class="card shadow-sm p-3 mb-4">
+      <div class="card-header bg-white border-0 d-flex justify-content-between align-items-center">
+        <h5 class="mb-0">Courier, Vehicle &amp; Driver</h5>
+      </div>
+      <div class="card-body">
+        <div class="row g-3">
+          <div class="col-md-4">
+            <label class="form-label text-muted small fw-semibold">Courier / Transporter</label>
+            <input type="text" name="courierName" class="form-control" maxlength="100" value="<%= val(dispatch.courierName) %>" placeholder="e.g. Delhivery, Ekart, VRL">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label text-muted small fw-semibold">AWB / LR / Tracking No.</label>
+            <input type="text" name="trackingNo" class="form-control" maxlength="100" value="<%= val(dispatch.trackingNo) %>">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label text-muted small fw-semibold">Vehicle Type</label>
+            <input type="text" name="vehicleType" class="form-control" list="vehicleTypes" maxlength="100" value="<%= val(dispatch.vehicleType) %>" placeholder="e.g. Tempo, Truck">
+            <datalist id="vehicleTypes">
+              <% vehicleTypes.forEach(v => { %><option value="<%= v %>"><% }) %>
+            </datalist>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label text-muted small fw-semibold">Vehicle Number</label>
+            <input type="text" name="vehicleNumber" class="form-control text-uppercase" maxlength="100" value="<%= val(dispatch.vehicleNumber) %>" placeholder="e.g. MH12AB1234">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label text-muted small fw-semibold">Driver Name</label>
+            <input type="text" name="driverName" class="form-control" maxlength="100" value="<%= val(dispatch.driverName) %>">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label text-muted small fw-semibold">Driver Phone</label>
+            <input type="text" name="driverPhone" class="form-control" maxlength="15" value="<%= val(dispatch.driverPhone) %>">
+          </div>
+        </div>
+        <div class="form-text mt-2">Enter at least the courier name or the vehicle number.</div>
+      </div>
+    </div>
+
+    <!-- NOTES -->
+    <div class="card shadow-sm p-3 mb-4">
+      <div class="card-body">
+        <label class="form-label fw-semibold">Notes</label>
+        <textarea name="notes" class="form-control" rows="2" maxlength="2000" placeholder="Delivery instructions, remarks (optional)"><%= val(dispatch.notes) %></textarea>
+      </div>
+    </div>
+
+    <div class="text-end mt-4">
+      <a href="<%= isEdit ? '/warehouse/dispatches/' + dispatch._id : '/warehouse/dispatches' %>" class="btn btn-secondary me-2">Cancel</a>
+      <button class="btn btn-primary"><%= isEdit ? 'Save Changes' : 'Dispatch' %></button>
+    </div>
+  </form>
+</div>
+
+<script>
+  // Per order/lead ship-to editing (new and edit forms)
+  function renderShipSummary(addressRow) {
+    const body = document.getElementById('selectedParties');
+    const key = addressRow.dataset.for;
+    const partyRow = body.querySelector(`tr.party-row[data-key="${key}"]`);
+    if (!partyRow) return;
+    const a = {};
+    addressRow.querySelectorAll('[data-addr]').forEach(i => { a[i.dataset.addr] = i.value.trim(); });
+    const summary = partyRow.querySelector('.ship-summary');
+    summary.textContent = '';
+    const strong = document.createElement('strong');
+    strong.textContent = a.name || '-';
+    summary.appendChild(strong);
+    summary.appendChild(document.createTextNode(' ' + [a.address, a.city, a.state].filter(Boolean).join(', ') + (a.pincode ? ' - ' + a.pincode : '')));
+    const missing = partyRow.querySelector('.address-missing');
+    if (missing) missing.classList.toggle('d-none', !!a.address);
+    if (typeof partyByKey !== 'undefined' && partyByKey[key]) partyByKey[key].customer = { ...partyByKey[key].customer, ...a };
+  }
+
+  (function () {
+    const body = document.getElementById('selectedParties');
+    if (!body) return;
+    body.addEventListener('click', (e) => {
+      if (!e.target.classList.contains('edit-address')) return;
+      const key = e.target.closest('tr.party-row').dataset.key;
+      const addressRow = body.querySelector(`tr.address-row[data-for="${key}"]`);
+      const open = addressRow.classList.toggle('d-none') === false;
+      e.target.textContent = open ? 'Done' : 'Edit address';
+      if (open) addressRow.querySelector('[data-addr="address"]').focus();
+    });
+    body.addEventListener('input', (e) => {
+      const addressRow = e.target.closest('tr.address-row');
+      if (addressRow) renderShipSummary(addressRow);
+    });
+  })();
+</script>
+
+<% if (!isEdit) { %>
+<template id="itemRowTemplate">
+  <div class="item-card border rounded p-3 mb-3">
+    <div class="row g-2 align-items-end">
+      <div class="col-md-4 item-product">
+        <label class="form-label text-muted small">Product</label>
+        <select class="form-select productSelect" data-field="product" data-selected="" required></select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label text-muted small">Color <span class="availHint ms-1"></span></label>
+        <select class="form-select colorSelect" data-field="colorId" data-selected="" required></select>
+      </div>
+      <div class="col-md-1">
+        <label class="form-label text-muted small">Qty</label>
+        <input type="number" class="form-control qty" data-field="quantity" min="1" step="1" required value="1">
+      </div>
+      <div class="col-md-3 party-col">
+        <label class="form-label text-muted small">For</label>
+        <select class="form-select partySelect" data-field="party" data-selected=""></select>
+      </div>
+      <div class="col-md-1 text-end">
+        <button type="button" class="btn btn-outline-danger remove-row">✕</button>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script>
+  const PRODUCTS = <%- safeJson(products) %>;
+  const SELECTED_PARTIES = <%- safeJson(selectedParties) %>;
+  const CHANNEL_LABELS = <%- safeJson(DISPATCH_CHANNEL_LABELS) %>;
+  const productById = Object.fromEntries(PRODUCTS.map(p => [p._id, p]));
+  const partyByKey = Object.fromEntries(SELECTED_PARTIES.map(p => [p.key, p]));
+
+  const form = document.getElementById('dispatchForm');
+  const container = document.getElementById('itemsContainer');
+  const boxRows = document.getElementById('boxRows');
+  const selectedBody = document.getElementById('selectedParties');
+  const channelSelect = document.getElementById('channelSelect');
+
+  function option(value, label, selected) {
+    const o = document.createElement('option');
+    o.value = value;
+    o.textContent = label;
+    if (selected) o.selected = true;
+    return o;
+  }
+
+  const selectedParties = () => [...selectedBody.querySelectorAll('tr.party-row')].map(tr => partyByKey[tr.dataset.key]).filter(Boolean);
+
+  /* ---------- Orders & leads picker (server-side search) ---------- */
+  const searchInput = document.getElementById('partySearch');
+  const typeSelect = document.getElementById('partyType');
+  const resultsBox = document.getElementById('partyResults');
+  let searchTimer = null;
+  let searchSeq = 0;
+
+  function el(tag, className, text) {
+    const e = document.createElement(tag);
+    if (className) e.className = className;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  function hideResults() { resultsBox.classList.add('d-none'); }
+
+  async function runSearch() {
+    const seq = ++searchSeq;
+    const params = new URLSearchParams({ q: searchInput.value.trim(), type: typeSelect.value, exclude: selectedParties().map(p => p.key).join(',') });
+    try {
+      const res = await fetch('/warehouse/dispatches/party-search?' + params.toString(), { headers: { Accept: 'application/json' } });
+      const data = await res.json();
+      if (seq !== searchSeq) return;
+      renderResults(data.results || []);
+    } catch (e) {
+      if (seq === searchSeq) renderResults(null);
+    }
+  }
+
+  function renderResults(results) {
+    resultsBox.innerHTML = '';
+    if (results === null || !results.length) {
+      resultsBox.appendChild(el('div', 'list-group-item small text-muted', results === null ? 'Search failed. Please try again.' : 'No matching open orders or leads.'));
+    } else {
+      results.forEach(p => {
+        const item = el('button', 'list-group-item list-group-item-action');
+        item.type = 'button';
+        const top = el('div', 'd-flex justify-content-between gap-2');
+        const left = el('div');
+        left.appendChild(el('span', `badge channel-badge-${p.channel} me-1`, CHANNEL_LABELS[p.channel] || p.channel));
+        left.appendChild(el('span', 'fw-semibold', p.shortLabel));
+        top.appendChild(left);
+        top.appendChild(el('span', 'small text-muted', [p.customer.name, p.customer.city].filter(Boolean).join(' · ')));
+        item.appendChild(top);
+        const sub = [p.details, p.invoices.length ? 'Invoice ' + p.invoices[0] : ''].filter(Boolean).join(' · ');
+        if (sub) item.appendChild(el('div', 'small text-muted', sub));
+        item.addEventListener('click', () => addParty(p));
+        resultsBox.appendChild(item);
+      });
+    }
+    resultsBox.classList.remove('d-none');
+  }
+
+  function addParty(p) {
+    if (partyByKey[p.key] && selectedBody.querySelector(`tr.party-row[data-key="${p.key}"]`)) return;
+    partyByKey[p.key] = p;
+    const tr = el('tr', 'party-row');
+    tr.dataset.key = p.key;
+
+    const td1 = el('td', 'text-nowrap');
+    const hidden = el('input');
+    hidden.type = 'hidden'; hidden.name = 'parties'; hidden.value = p.key;
+    td1.appendChild(hidden);
+    td1.appendChild(el('span', `badge channel-badge-${p.channel} me-1`, CHANNEL_LABELS[p.channel] || p.channel));
+    td1.appendChild(el('span', 'fw-semibold', p.shortLabel));
+    if (p.details) td1.appendChild(el('div', 'small text-muted', p.details));
+
+    const td2 = el('td', 'small');
+    const summary = el('div', 'ship-summary');
+    td2.appendChild(summary);
+    const missing = !p.customer.address;
+    if (missing) td2.appendChild(el('div', 'text-warning address-missing', 'Street address missing'));
+    const editBtn = el('button', 'btn btn-link btn-sm p-0 edit-address', 'Edit address');
+    editBtn.type = 'button';
+    td2.appendChild(editBtn);
+
+    const td3 = el('td');
+    const listId = 'inv-' + p.key.replace(':', '-');
+    const inv = el('input', 'form-control form-control-sm');
+    inv.type = 'text'; inv.name = `partyInvoice[${p.key}]`; inv.maxLength = 50; inv.placeholder = 'Invoice no.';
+    inv.value = p.invoices[0] || '';
+    inv.setAttribute('list', listId);
+    const dl = el('datalist'); dl.id = listId;
+    p.invoices.forEach(n => { const o = el('option'); o.value = n; dl.appendChild(o); });
+    td3.appendChild(inv); td3.appendChild(dl);
+
+    const td4 = el('td', 'text-center');
+    const rm = el('button', 'btn btn-sm btn-outline-danger remove-party', '✕');
+    rm.type = 'button'; rm.title = 'Remove';
+    td4.appendChild(rm);
+
+    [td1, td2, td3, td4].forEach(td => tr.appendChild(td));
+    selectedBody.appendChild(tr);
+    const addressRow = buildAddressRow(p.key, p.customer, 4, missing);
+    selectedBody.appendChild(addressRow);
+    renderShipSummary(addressRow);
+    searchInput.value = '';
+    hideResults();
+    onPartiesChanged();
+  }
+
+  function scheduleSearch() {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(runSearch, 250);
+  }
+
+  searchInput.addEventListener('input', scheduleSearch);
+  searchInput.addEventListener('focus', scheduleSearch);
+  typeSelect.addEventListener('change', () => { if (!resultsBox.classList.contains('d-none') || searchInput.value) runSearch(); });
+  searchInput.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideResults(); if (e.key === 'Enter') e.preventDefault(); });
+  document.addEventListener('click', (e) => { if (!e.target.closest('.party-search')) hideResults(); });
+
+  selectedBody.addEventListener('click', (e) => {
+    if (!e.target.classList.contains('remove-party')) return;
+    const row = e.target.closest('tr');
+    const addressRow = selectedBody.querySelector(`tr.address-row[data-for="${row.dataset.key}"]`);
+    if (addressRow) addressRow.remove();
+    row.remove();
+    onPartiesChanged();
+  });
+
+  // Same fields as views/warehouse/_partyAddress.ejs
+  function buildAddressRow(key, address, colspan, open) {
+    const tr = el('tr', 'address-row' + (open ? '' : ' d-none'));
+    tr.dataset.for = key;
+    const td = el('td', 'bg-light');
+    td.colSpan = colspan;
+    const row = el('div', 'row g-2');
+    [['name', 'Name', 'col-md-4', 300], ['phone', 'Phone', 'col-md-4', 300], ['pincode', 'Pincode', 'col-md-4', 6],
+      ['address', 'Address', 'col-md-6', 300], ['city', 'City', 'col-md-3', 300], ['state', 'State', 'col-md-3', 300]].forEach(([f, label, col, max]) => {
+      const c = el('div', col);
+      c.appendChild(el('label', 'form-label text-muted small mb-1', label));
+      const input = el('input', 'form-control form-control-sm');
+      input.type = 'text'; input.maxLength = max; input.dataset.addr = f;
+      input.name = `partyAddress[${key}][${f}]`;
+      input.value = (address && address[f]) || '';
+      c.appendChild(input);
+      row.appendChild(c);
+    });
+    td.appendChild(row);
+    tr.appendChild(td);
+    return tr;
+  }
+
+  function updateChannel(parties) {
+    const hint = document.getElementById('channelHint');
+    if (!parties.length) {
+      channelSelect.disabled = false;
+      if (channelSelect.value === 'MIXED') channelSelect.value = '';
+      hint.textContent = 'Select the channel, or pick orders / leads below to set it automatically.';
+      return;
+    }
+    const channels = [...new Set(parties.map(p => p.channel))];
+    channelSelect.value = channels.length === 1 ? channels[0] : 'MIXED';
+    channelSelect.disabled = true;
+    hint.textContent = channels.length === 1 ? 'Set from the selected orders / leads.' : 'Mixed: the selected orders / leads are from different channels.';
+  }
+
+  // Consignee: required only for unlinked dispatches; optional delivery point when several orders/leads are linked
+  function updateConsignee(parties) {
+    const n = parties.length;
+    document.getElementById('consigneeTitle').textContent = n > 1 ? 'Delivery Point (optional)' : (n === 1 ? 'Consignee (optional)' : 'Consignee');
+    document.getElementById('consigneeHelp').textContent = n > 1
+      ? "Optional: a common drop point such as a transporter hub or courier pickup. Each order's / lead's own ship-to address (above) is used on its box labels and packing list."
+      : n === 1
+        ? "Leave blank to ship to the selected order's / lead's address (above), or enter a different consignee."
+        : 'Who receives this dispatch.';
+    document.querySelector('[data-customer="name"]').required = n === 0;
+  }
+
+  // "For" selects: shown only when more than one order/lead is linked
+  function refreshPartySelects(parties) {
+    const multi = parties.length > 1;
+    document.querySelectorAll('.party-col').forEach(el => el.classList.toggle('d-none', !multi));
+    document.querySelectorAll('.item-product').forEach(el => { el.classList.toggle('col-md-4', multi); el.classList.toggle('col-md-7', !multi); });
+    document.querySelectorAll('.partySelect').forEach(sel => {
+      const current = sel.value || sel.dataset.selected || '';
+      sel.innerHTML = '';
+      sel.appendChild(option('', 'Select order / lead', !current));
+      parties.forEach(p => sel.appendChild(option(p.key, `${p.label}${p.customer && p.customer.name && p.kind === 'ORDER' ? ' — ' + p.customer.name : ''}`, p.key === current)));
+      sel.dataset.selected = '';
+      const row = sel.closest('tr');
+      const boxChecked = !row || row.querySelector('.boxCheck').checked;
+      sel.disabled = !multi || !boxChecked;
+      sel.required = multi && boxChecked;
+    });
+  }
+
+  function showOrderNeeds(parties) {
+    const panel = document.getElementById('orderNeeds');
+    const orders = parties.filter(p => p.kind === 'ORDER' && p.items.length);
+    const keys = new Set(orders.flatMap(o => o.items.map(i => i.key)));
+    if (boxRows) {
+      boxRows.querySelectorAll('tr').forEach(tr => {
+        const match = keys.size > 0 && tr.dataset.keys.split(',').every(k => keys.has(k));
+        tr.classList.toggle('match', match);
+        tr.querySelector('.matchBadge').classList.toggle('d-none', !match);
+      });
+    }
+    if (!orders.length) { panel.classList.add('d-none'); return; }
+    panel.classList.remove('d-none');
+    panel.textContent = '';
+    const strong = document.createElement('strong');
+    strong.textContent = 'Selected orders need: ';
+    panel.appendChild(strong);
+    panel.appendChild(document.createTextNode(orders.map(o => `${o.label} — ${o.items.map(i => `${i.label} × ${i.quantity}`).join(', ')}`).join('; ') + '. Matching boxes are highlighted.'));
+  }
+
+  function onPartiesChanged() {
+    const parties = selectedParties();
+    document.getElementById('partyCount').textContent = parties.length;
+    document.getElementById('selectedWrap').classList.toggle('d-none', !parties.length);
+    document.getElementById('noParties').classList.toggle('d-none', parties.length > 0);
+    updateChannel(parties);
+    updateConsignee(parties);
+    refreshPartySelects(parties);
+    showOrderNeeds(parties);
+  }
+
+  // Pre-select "For" on a newly ticked box when exactly one selected order contains its contents
+  function autoAssign(tr) {
+    const sel = tr.querySelector('.partySelect');
+    if (!sel || sel.disabled || sel.value) return;
+    const keys = tr.dataset.keys.split(',');
+    const candidates = selectedParties().filter(p => p.kind === 'ORDER' && keys.every(k => p.items.some(i => i.key === k)));
+    if (candidates.length === 1) sel.value = candidates[0].key;
+  }
+
+  /* ---------- Unpacked chair rows ---------- */
+  function populateProducts(row) {
+    const select = row.querySelector('.productSelect');
+    const selected = select.dataset.selected || '';
+    select.innerHTML = '';
+    select.appendChild(option('', 'Select Product', !selected));
+    PRODUCTS.forEach(p => select.appendChild(option(p._id, p.name, p._id === selected)));
+    select.dataset.selected = '';
+  }
+
+  function populateColors(row) {
+    const select = row.querySelector('.colorSelect');
+    const selected = select.value || select.dataset.selected || '';
+    const product = productById[row.querySelector('.productSelect').value];
+    const colors = product ? product.colors.filter(c => c.isActive || c._id === selected) : [];
+    select.innerHTML = '';
+    select.appendChild(option('', 'Select Color', !selected));
+    colors.forEach(c => select.appendChild(option(c._id, `${c.name} (Unpacked: ${c.unpacked})`, c._id === selected)));
+    select.disabled = !product;
+    select.dataset.selected = '';
+  }
+
+  function updateHints() {
+    const used = {};
+    container.querySelectorAll('.item-card').forEach(r => {
+      const key = r.querySelector('.productSelect').value + '|' + r.querySelector('.colorSelect').value;
+      used[key] = (used[key] || 0) + (Number(r.querySelector('.qty').value) || 0);
+    });
+    container.querySelectorAll('.item-card').forEach(r => {
+      const productId = r.querySelector('.productSelect').value;
+      const colorId = r.querySelector('.colorSelect').value;
+      const product = productById[productId];
+      const color = product && product.colors.find(c => c._id === colorId);
+      const hint = r.querySelector('.availHint');
+      if (!color) { hint.textContent = ''; return; }
+      hint.textContent = `(Unpacked: ${color.unpacked})`;
+      hint.className = 'availHint ms-1 ' + (used[productId + '|' + colorId] <= color.unpacked ? 'text-success' : 'text-danger');
+    });
+  }
+
+  function renumber() {
+    container.querySelectorAll('.item-card').forEach((row, idx) => {
+      row.querySelectorAll('[data-field]').forEach(el => { el.name = `looseItems[${idx}][${el.dataset.field}]`; });
+    });
+    document.getElementById('noLoose').classList.toggle('d-none', container.querySelectorAll('.item-card').length > 0);
+  }
+
+  /* ---------- Totals ---------- */
+  function recalc() {
+    let boxes = 0;
+    let boxed = 0;
+    if (boxRows) {
+      boxRows.querySelectorAll('.boxCheck:checked').forEach(cb => {
+        boxes += 1;
+        boxed += Number(cb.closest('tr').dataset.chairs) || 0;
+      });
+    }
+    let loose = 0;
+    container.querySelectorAll('.qty').forEach(q => { loose += Number(q.value) || 0; });
+    document.getElementById('boxedChairs').textContent = boxed;
+    document.getElementById('looseChairs').textContent = loose;
+    document.getElementById('totalBoxes').textContent = boxes;
+    document.getElementById('totalChairs').textContent = boxed + loose;
+    updateHints();
+  }
+
+  container.addEventListener('change', (e) => {
+    const row = e.target.closest('.item-card');
+    if (row && e.target.classList.contains('productSelect')) populateColors(row);
+    recalc();
+  });
+  container.addEventListener('input', recalc);
+  container.addEventListener('click', (e) => {
+    if (!e.target.classList.contains('remove-row')) return;
+    e.target.closest('.item-card').remove();
+    renumber();
+    recalc();
+  });
+
+  document.getElementById('addRow').addEventListener('click', () => {
+    const row = document.getElementById('itemRowTemplate').content.firstElementChild.cloneNode(true);
+    container.appendChild(row);
+    populateProducts(row);
+    populateColors(row);
+    refreshPartySelects(selectedParties());
+    renumber();
+    recalc();
+  });
+
+  /* ---------- Boxes ---------- */
+  if (boxRows) {
+    boxRows.addEventListener('change', (e) => {
+      if (e.target.classList.contains('boxCheck')) {
+        refreshPartySelects(selectedParties());
+        if (e.target.checked) autoAssign(e.target.closest('tr'));
+      }
+      recalc();
+    });
+    document.getElementById('boxFilter').addEventListener('input', (e) => {
+      const term = e.target.value.trim().toLowerCase();
+      boxRows.querySelectorAll('tr').forEach(tr => { tr.classList.toggle('d-none', !!term && !tr.dataset.search.includes(term)); });
+    });
+    document.getElementById('selectAllBoxes').addEventListener('change', (e) => {
+      boxRows.querySelectorAll('tr:not(.d-none) .boxCheck').forEach(cb => { cb.checked = e.target.checked; });
+      refreshPartySelects(selectedParties());
+      if (e.target.checked) boxRows.querySelectorAll('tr:not(.d-none)').forEach(autoAssign);
+      recalc();
+    });
+  }
+
+  form.addEventListener('submit', renumber);
+
+  container.querySelectorAll('.item-card').forEach(row => { populateProducts(row); populateColors(row); });
+  renumber();
+  onPartiesChanged();
+  recalc();
+</script>
+<% } %>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Packed Stock - Olive Chairs ERP</title>
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+
+  <style>
+    .summary-card { height: 100%; }
+    .summary-label { font-size: 0.8rem; color: #6c757d; }
+    .summary-value { font-size: 1.25rem; font-weight: 700; }
+    .table th { white-space: nowrap; }
+  </style>
+</head>
+
+<body>
+<%- include('../partials/navbar', { user, activePage }) %>
+
+<%
+  const q = (key) => {
+    const value = Array.isArray(query[key]) ? query[key][0] : query[key];
+    return value === undefined || value === null ? '' : String(value);
+  };
+  const num = (n) => Number(n || 0).toLocaleString('en-IN');
+  const showOptions = { in_stock: 'With stock or boxes', unpacked: 'Has unpacked chairs', mismatch: 'Stock mismatch', all: 'All product colours' };
+  const totalsRow = rows.reduce((t, r) => ({
+    stock: t.stock + r.stock, single: t.single + r.packedSingle, custom: t.custom + r.packedCustom,
+    packed: t.packed + r.packed, unpacked: t.unpacked + r.unpacked
+  }), { stock: 0, single: 0, custom: 0, packed: 0, unpacked: 0 });
+%>
+
+<div class="container py-5">
+
+  <!-- HEADER -->
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <h3>Packed Stock</h3>
+    <a href="/warehouse/packing/new" class="btn btn-outline-primary">
+      + Pack Chairs
+    </a>
+  </div>
+
+  <% if (totals.mismatches) { %>
+    <div class="alert alert-warning small">
+      <%= totals.mismatches %> product colour(s) have more chairs in packed boxes than in production stock.
+      Check the production stock or unpack the extra boxes.
+      <a href="/warehouse/packing?show=mismatch" class="alert-link">Show them</a>
+    </div>
+  <% } %>
+
+  <!-- SUMMARY CARDS -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+      <div class="card shadow-sm summary-card">
+        <div class="card-body">
+          <div class="summary-label">Production Stock</div>
+          <div class="summary-value"><%= num(totals.stock) %></div>
+          <small class="text-muted">finished chairs on hand</small>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card shadow-sm summary-card">
+        <div class="card-body">
+          <div class="summary-label">In Single Boxes</div>
+          <div class="summary-value"><%= num(totals.packedSingle) %></div>
+          <small class="text-muted"><%= num(boxesInStock.SINGLE) %> box(es)</small>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card shadow-sm summary-card">
+        <div class="card-body">
+          <div class="summary-label">In Custom Boxes</div>
+          <div class="summary-value"><%= num(totals.packedCustom) %></div>
+          <small class="text-muted"><%= num(boxesInStock.CUSTOM) %> box(es)</small>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card shadow-sm summary-card">
+        <div class="card-body">
+          <div class="summary-label">Unpacked</div>
+          <div class="summary-value"><%= num(totals.unpacked) %></div>
+          <small class="text-muted">ready to pack or dispatch loose</small>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- FILTERS -->
+  <form class="mb-3" method="get" action="/warehouse/packing">
+    <div class="row g-2">
+      <div class="col-12 col-md-5">
+        <input name="search" class="form-control form-control-sm" placeholder="Search product / colour" value="<%= q('search') %>">
+      </div>
+      <div class="col-8 col-md-4">
+        <select name="show" class="form-select form-select-sm">
+          <% Object.entries(showOptions).forEach(([value, label]) => { %>
+            <option value="<%= value %>" <%= show === value ? 'selected' : '' %>><%= label %></option>
+          <% }) %>
+        </select>
+      </div>
+      <div class="col-4 col-md-3">
+        <button type="submit" class="btn btn-sm btn-primary w-100">Filter</button>
+      </div>
+    </div>
+  </form>
+
+  <div class="card shadow-sm">
+    <div class="card-body">
+      <% if (rows.length) { %>
+        <div class="table-responsive">
+          <table class="table table-sm table-hover align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Product</th>
+                <th>Colour</th>
+                <th class="text-end">Production Stock</th>
+                <th class="text-end">Single Boxes</th>
+                <th class="text-end">Custom Boxes</th>
+                <th class="text-end">Packed</th>
+                <th class="text-end">Unpacked</th>
+                <th class="text-end">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% rows.forEach(r => { const mismatch = r.unpacked < 0; %>
+                <tr class="<%= mismatch ? 'table-warning' : '' %>">
+                  <td>
+                    <a href="/production/products/<%= r.productId %>" class="text-decoration-none"><%= r.productName %></a>
+                    <% if (!r.productActive) { %><span class="badge bg-secondary ms-1">Inactive</span><% } %>
+                  </td>
+                  <td><%= r.colorName %><% if (!r.colorActive) { %> <span class="badge bg-secondary">Inactive</span><% } %></td>
+                  <td class="text-end fw-semibold"><%= num(r.stock) %></td>
+                  <td class="text-end"><%= num(r.packedSingle) %></td>
+                  <td class="text-end"><%= num(r.packedCustom) %></td>
+                  <td class="text-end"><%= num(r.packed) %></td>
+                  <td class="text-end">
+                    <% if (mismatch) { %>
+                      <span class="badge bg-danger" title="Packed boxes exceed production stock"><%= num(r.unpacked) %></span>
+                    <% } else { %>
+                      <span class="badge <%= r.unpacked > 0 ? 'bg-success' : 'bg-light text-muted border' %>"><%= num(r.unpacked) %></span>
+                    <% } %>
+                  </td>
+                  <td class="text-end text-nowrap">
+                    <a href="/warehouse/packing/new?product=<%= r.productId %>&color=<%= r.colorId %>" class="btn btn-sm btn-outline-primary <%= r.unpacked > 0 ? '' : 'disabled' %>">Pack</a>
+                    <a href="/warehouse/boxes?status=IN_STOCK&product=<%= r.productId %>" class="btn btn-sm btn-outline-info <%= r.packed > 0 ? '' : 'disabled' %>">Boxes</a>
+                  </td>
+                </tr>
+              <% }) %>
+            </tbody>
+            <tfoot class="table-light">
+              <tr>
+                <th colspan="2" class="text-end">Total</th>
+                <th class="text-end"><%= num(totalsRow.stock) %></th>
+                <th class="text-end"><%= num(totalsRow.single) %></th>
+                <th class="text-end"><%= num(totalsRow.custom) %></th>
+                <th class="text-end"><%= num(totalsRow.packed) %></th>
+                <th class="text-end"><%= num(totalsRow.unpacked) %></th>
+                <th></th>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+        <p class="small text-muted mt-3 mb-0">
+          Production Stock = Single Boxes + Custom Boxes + Unpacked. Packing doesn't change production stock; dispatching deducts it.
+        </p>
+      <% } else { %>
+        <p class="text-muted text-center mb-0 py-3">No product colours found<%= q('search') ? ' for the selected filters' : '' %>.</p>
+      <% } %>
+    </div>
+  </div>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

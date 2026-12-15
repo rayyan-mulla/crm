@@ -1,0 +1,171 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title><%= dispatch.dispatchNo %> - Dispatch Slip</title>
+  <%- include('_styles') %>
+</head>
+<body>
+<%
+  const c = dispatch.customer || {};
+  const boxedChairs = dispatch.boxes.reduce((s, b) => s + (b.totalChairs || 0), 0);
+  const looseChairs = dispatch.looseItems.reduce((s, i) => s + (i.quantity || 0), 0);
+%>
+
+<% if (dispatch.status === 'CANCELLED') { %>
+  <div class="cancelled">CANCELLED on <%= fmtDate(dispatch.cancelledAt) %><%= dispatch.cancelReason ? ' — ' + dispatch.cancelReason : '' %></div>
+<% } %>
+
+<!-- FROM / DISPATCH DETAILS -->
+<table class="section">
+  <tr>
+    <td width="50%" class="compact-text">
+      <span class="sub-heading">Dispatched From</span>
+      <%- include('_company') %>
+    </td>
+    <td width="50%" class="compact-text">
+      <strong>Dispatch No:</strong> <%= dispatch.dispatchNo %><br />
+      <strong>Dispatch Date:</strong> <%= fmtDate(dispatch.dispatchDate) %><br />
+      <strong>Channel:</strong> <%= channelLabel %><br />
+      <% if (dispatch.reference) { %><strong>Reference:</strong> <%= dispatch.reference %><br /><% } %>
+      <% if (parties.length) { %><strong>Orders / Leads:</strong> <%= parties.length %><% } %>
+    </td>
+  </tr>
+</table>
+
+<!-- CONSIGNEE / TRANSPORT -->
+<table class="section">
+  <tr>
+    <td width="50%" class="compact-text">
+      <span class="sub-heading"><%= parties.length > 1 ? 'Delivery Point' : 'Consignee (Ship To)' %></span>
+      <% if (!c.name && parties.length > 1) { %>
+        <strong>Multiple consignees</strong><br />
+        Each order / lead ships to its own address — see the table below.
+      <% } else { %>
+        <strong><%= c.name || '-' %></strong><br />
+        <% if (c.address) { %><%= c.address %><br /><% } %>
+        <% if (c.city || c.state || c.pincode) { %><%= [c.city, c.state].filter(Boolean).join(', ') %><%= c.pincode ? ' - ' + c.pincode : '' %><br /><% } %>
+        <strong>Phone:</strong> <%= c.phone || '-' %>
+      <% } %>
+    </td>
+    <td width="50%" class="compact-text">
+      <span class="sub-heading">Transport Details</span>
+      <strong>Courier / Transporter:</strong> <%= dispatch.courierName || '-' %><br />
+      <strong>AWB / LR No:</strong> <%= dispatch.trackingNo || '-' %><br />
+      <strong>Vehicle:</strong> <%= [dispatch.vehicleType, dispatch.vehicleNumber].filter(Boolean).join(' · ') || '-' %><br />
+      <strong>Driver:</strong> <%= dispatch.driverName || '-' %><%= dispatch.driverPhone ? ' (' + dispatch.driverPhone + ')' : '' %>
+    </td>
+  </tr>
+</table>
+
+<% if (parties.length) { %>
+  <!-- ORDERS & LEADS -->
+  <table class="section">
+    <thead>
+      <tr>
+        <th width="5%">#</th>
+        <th width="18%">Order / Lead</th>
+        <th width="15%">Invoice No</th>
+        <th>Ship To</th>
+        <th width="18%">Boxes</th>
+        <th width="9%" class="text-right">Chairs</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% parties.forEach((p, idx) => { const pc = p.customer || {}; %>
+        <tr>
+          <td class="text-center"><%= idx + 1 %></td>
+          <td><%= p.label %></td>
+          <td><%= p.invoiceNo || '-' %></td>
+          <td>
+            <strong><%= pc.name || '-' %></strong><%= pc.phone ? ' · ' + pc.phone : '' %><br />
+            <%= [pc.address, pc.city, pc.state].filter(Boolean).join(', ') %><%= pc.pincode ? ' - ' + pc.pincode : '' %>
+          </td>
+          <td><%= p.boxNos.length ? p.boxNos.join(', ') : 'Unpacked only' %></td>
+          <td class="text-right text-bold"><%= p.chairs %></td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+<% } %>
+
+<!-- ITEMS -->
+<table class="section">
+  <thead>
+    <tr>
+      <th width="5%">#</th>
+      <th>Product</th>
+      <th width="18%">Colour</th>
+      <th width="13%" class="text-right">In Boxes</th>
+      <th width="13%" class="text-right">Unpacked</th>
+      <th width="12%" class="text-right">Total Qty</th>
+    </tr>
+  </thead>
+  <tbody>
+    <% summary.forEach((s, idx) => { %>
+      <tr>
+        <td class="text-center"><%= idx + 1 %></td>
+        <td><%= s.productName %></td>
+        <td><%= s.colorName %></td>
+        <td class="text-right"><%= s.boxed %></td>
+        <td class="text-right"><%= s.loose %></td>
+        <td class="text-right text-bold"><%= s.boxed + s.loose %></td>
+      </tr>
+    <% }) %>
+  </tbody>
+  <tfoot>
+    <tr>
+      <th colspan="3" class="text-right">Total Chairs</th>
+      <th class="text-right"><%= boxedChairs %></th>
+      <th class="text-right"><%= looseChairs %></th>
+      <th class="text-right"><%= dispatch.totalChairs %></th>
+    </tr>
+  </tfoot>
+</table>
+
+<!-- PACKAGES -->
+<table class="section">
+  <tr>
+    <td width="30%" class="compact-text">
+      <strong>Total Boxes:</strong> <%= dispatch.totalBoxes %><br />
+      <strong>Unpacked Chairs:</strong> <%= looseChairs %><br />
+      <strong>Total Chairs:</strong> <%= dispatch.totalChairs %>
+    </td>
+    <td width="70%" class="compact-text">
+      <strong>Box Numbers:</strong>
+      <%= dispatch.boxes.length ? dispatch.boxes.map(b => `${b.boxNo} (${b.totalChairs})`).join(', ') : 'No boxes (unpacked chairs only)' %>
+    </td>
+  </tr>
+</table>
+
+<% if (dispatch.notes) { %>
+  <table class="section">
+    <tr><td class="compact-text"><strong>Notes:</strong> <%= dispatch.notes %></td></tr>
+  </table>
+<% } %>
+
+<!-- SIGNATURES -->
+<table class="section">
+  <tr>
+    <td colspan="3" class="compact-text" style="font-size: 10px">
+      Goods are dispatched as per the details above. This is not a tax invoice.
+      Please check the number of boxes and chairs and report any damage or shortage on the day of delivery.
+    </td>
+  </tr>
+  <tr>
+    <td width="34%" class="sign-box">
+      <img src="<%= signBase64 %>" class="signature" alt="Signature" /><br />
+      <strong>For Marziya Innovations Pvt. Ltd.</strong>
+    </td>
+    <td width="33%" class="sign-box">
+      <strong>Driver / Transporter Signature</strong>
+    </td>
+    <td width="33%" class="sign-box">
+      <strong>Received in Good Condition</strong><br />
+      <span class="muted">Receiver's Signature, Name &amp; Date</span>
+    </td>
+  </tr>
+</table>
+
+</body>
+</html>

@@ -4,6 +4,7 @@ const MarketplaceOrder = require('../models/MarketplaceOrder');
 const ProformaInvoice = require('../models/ProformaInvoice');
 const TaxInvoice = require('../models/TaxInvoice');
 const Chair = require('../models/Chair');
+const Dispatch = require('../models/Dispatch');
 const { CHANNEL_LABELS, INTERNAL_CHANNELS } = require('../utils/documentOwner');
 const { istDateParts, writeExcel, writeCsv, writePdf } = require('../utils/tableExport');
 
@@ -246,9 +247,10 @@ exports.view = async (req, res) => {
       .lean();
     if (!order) return res.status(404).send('Order not found');
 
-    const [pis, invoices] = await Promise.all([
+    const [pis, invoices, dispatches] = await Promise.all([
       ProformaInvoice.find({ order: order._id, status: 'ACTIVE' }).sort({ createdAt: -1 }).populate('createdBy', 'fullName').lean(),
-      TaxInvoice.find({ order: order._id, status: 'ACTIVE' }).sort({ createdAt: -1 }).lean()
+      TaxInvoice.find({ order: order._id, status: 'ACTIVE' }).sort({ createdAt: -1 }).lean(),
+      Dispatch.find({ orders: order._id }).sort({ dispatchDate: -1, _id: -1 }).lean()
     ]);
 
     order.items.forEach(item => { item.colorName = colorNameFor(item.product, item.colorId); });
@@ -257,6 +259,7 @@ exports.view = async (req, res) => {
       order,
       pis,
       invoices,
+      dispatches,
       hasUnmapped: order.items.some(i => !i.product),
       statuses: ORDER_STATUSES,
       ...viewHelpers(),
@@ -540,12 +543,16 @@ exports.remove = async (req, res) => {
     const order = await MarketplaceOrder.findById(req.params.orderId).select('channel externalOrderId').lean();
     if (!order) return res.status(404).send('Order not found');
 
-    const [pis, invoices] = await Promise.all([
+    const [pis, invoices, dispatches] = await Promise.all([
       ProformaInvoice.countDocuments({ order: order._id, status: 'ACTIVE' }),
-      TaxInvoice.countDocuments({ order: order._id, status: 'ACTIVE' })
+      TaxInvoice.countDocuments({ order: order._id, status: 'ACTIVE' }),
+      Dispatch.countDocuments({ orders: order._id, status: { $ne: 'CANCELLED' } })
     ]);
     if (pis || invoices) {
       return res.redirect(`/orders/${order._id}?error=${encodeURIComponent('Delete the PIs for this order before deleting the order.')}`);
+    }
+    if (dispatches) {
+      return res.redirect(`/orders/${order._id}?error=${encodeURIComponent('Cancel the dispatches for this order before deleting the order.')}`);
     }
 
     await MarketplaceOrder.deleteOne({ _id: order._id });

@@ -235,6 +235,46 @@
             </ul>
           </li>
 
+          <!-- Warehouse Dropdown -->
+          <li class="nav-item dropdown">
+            <a
+              class="nav-link dropdown-toggle
+                <%= (activePage === 'packedStock' || activePage === 'boxes' || activePage === 'dispatches') ? 'active' : '' %>"
+              href="#"
+              role="button"
+              data-bs-toggle="dropdown"
+            >
+              Warehouse
+            </a>
+
+            <ul class="dropdown-menu">
+              <li>
+                <a
+                  class="dropdown-item <%= (activePage === 'packedStock') ? 'active' : '' %>"
+                  href="/warehouse/packing"
+                >
+                  Packed Stock
+                </a>
+              </li>
+              <li>
+                <a
+                  class="dropdown-item <%= (activePage === 'boxes') ? 'active' : '' %>"
+                  href="/warehouse/boxes"
+                >
+                  Boxes
+                </a>
+              </li>
+              <li>
+                <a
+                  class="dropdown-item <%= (activePage === 'dispatches') ? 'active' : '' %>"
+                  href="/warehouse/dispatches"
+                >
+                  Dispatches
+                </a>
+              </li>
+            </ul>
+          </li>
+
           <!-- Purchasing Dropdown -->
           <li class="nav-item dropdown">
             <a

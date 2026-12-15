@@ -134,13 +134,11 @@
 
   <div class="alert alert-info small">
     <% if (isInternal) { %>
-      <%= channelLabel %> issues the GST tax invoice to the buyer. PIs and invoices created here are internal records for dispatch and stock;
-      generating the invoice deducts the items from stock.
+      <%= channelLabel %> issues the GST tax invoice to the buyer. PIs and invoices created here are internal records only.
     <% } else { %>
       <%= channelLabel %> is our own store, so the PI and tax invoice created here are the GST documents for this sale and count in sales reports.
-      Generating the invoice deducts the items from stock.
     <% } %>
-    The order ID is for reference only; nothing is sent to <%= channelLabel %>.
+    Stock is deducted when the order is dispatched from the warehouse. The order ID is for reference only; nothing is sent to <%= channelLabel %>.
   </div>
 
   <!-- SUMMARY CARDS -->
@@ -367,6 +365,55 @@
         </div>
       <% } else { %>
         <p class="text-muted mb-0">No PI created for this order yet.</p>
+      <% } %>
+    </div>
+  </div>
+
+  <!-- DISPATCHES -->
+  <div class="card shadow-sm mb-4">
+    <div class="card-body">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h5 class="mb-0">Dispatches</h5>
+        <% if (isAdmin) { %>
+          <a href="/warehouse/dispatches/new?order=<%= order._id %>" class="btn btn-sm btn-outline-primary <%= closed ? 'disabled' : '' %>">+ Create Dispatch</a>
+        <% } %>
+      </div>
+      <% if (dispatches.length) { %>
+        <div class="table-responsive">
+          <table class="table table-bordered table-sm align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Dispatch No</th>
+                <th>Date</th>
+                <th class="text-end">Boxes</th>
+                <th class="text-end">Chairs</th>
+                <th>Courier / Vehicle</th>
+                <th>Status</th>
+                <% if (isAdmin) { %><th class="text-end">Actions</th><% } %>
+              </tr>
+            </thead>
+            <tbody>
+              <% dispatches.forEach(d => { %>
+                <tr>
+                  <td class="fw-semibold"><%= d.dispatchNo %></td>
+                  <td><%= formatDate(d.dispatchDate) %></td>
+                  <td class="text-end"><%= d.totalBoxes %></td>
+                  <td class="text-end"><%= d.totalChairs %></td>
+                  <td class="small"><%= [d.courierName, d.trackingNo, d.vehicleNumber].filter(Boolean).join(' · ') || '-' %></td>
+                  <td><span class="badge <%= { DISPATCHED: 'bg-primary', DELIVERED: 'bg-success', CANCELLED: 'bg-danger' }[d.status] %>"><%= { DISPATCHED: 'Dispatched', DELIVERED: 'Delivered', CANCELLED: 'Cancelled' }[d.status] %></span></td>
+                  <% if (isAdmin) { %>
+                    <td class="text-end text-nowrap">
+                      <a href="/warehouse/dispatches/<%= d._id %>" class="btn btn-sm btn-outline-info">View</a>
+                      <a href="/warehouse/dispatches/<%= d._id %>/slip" target="_blank" class="btn btn-sm btn-outline-success">Slip</a>
+                    </td>
+                  <% } %>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        </div>
+      <% } else { %>
+        <p class="text-muted mb-0">Not dispatched yet.</p>
       <% } %>
     </div>
   </div>

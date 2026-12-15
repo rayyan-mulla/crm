@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dispatch Detail - <%= dispatch.dispatchNo %></title>
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
+
+  <style>
+    .summary-card { height: 100%; }
+    .summary-label { font-size: 0.8rem; color: #6c757d; }
+    .summary-value { font-size: 1.25rem; font-weight: 700; }
+    .table th { white-space: nowrap; }
+    .channel-badge-B2B { background-color: #6f42c1; color: #fff; }
+    .channel-badge-AMAZON { background-color: #ff9900; color: #111; }
+    .channel-badge-FLIPKART { background-color: #2874f0; color: #fff; }
+    .channel-badge-SHOPIFY { background-color: #95bf47; color: #111; }
+    .channel-badge-OTHER { background-color: #6c757d; color: #fff; }
+    .channel-badge-MIXED { background-color: #20c997; color: #111; }
+  </style>
+</head>
+
+<body>
+<%- include('../partials/navbar', { user, activePage }) %>
+
+<%
+  const formatDate = (value, includeTime = false) => {
+    if (!value) return '-';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '-';
+    return date.toLocaleString('en-IN', {
+      timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: 'numeric',
+      ...(includeTime ? { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true } : {})
+    }).replace(' am', ' AM').replace(' pm', ' PM');
+  };
+  const c = dispatch.customer || {};
+  const boxedChairs = dispatch.boxes.reduce((s, b) => s + (b.totalChairs || 0), 0);
+  const looseChairs = dispatch.looseItems.reduce((s, i) => s + (i.quantity || 0), 0);
+  const isActive = dispatch.status === 'DISPATCHED';
+%>
+
+<div class="container py-5">
+
+  <% if (query.success) { %>
+    <div class="alert alert-success alert-dismissible fade show"><%= query.success %>
+      <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+  <% } %>
+  <% if (query.error) { %>
+    <div class="alert alert-danger alert-dismissible fade show"><%= query.error %>
+      <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+  <% } %>
+
+  <!-- HEADER -->
+  <div class="card shadow-sm mb-4">
+    <div class="card-body">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+          <h4 class="mb-1"><%= dispatch.dispatchNo %></h4>
+          <div class="text-muted small">Dispatch Details</div>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <span class="badge channel-badge-<%= dispatch.channel %>"><%= DISPATCH_CHANNEL_LABELS[dispatch.channel] %></span>
+          <span class="badge <%= DISPATCH_STATUS_BADGES[dispatch.status] %>"><%= DISPATCH_STATUS_LABELS[dispatch.status] %></span>
+        </div>
+      </div>
+
+      <div class="row g-3 mt-2">
+        <div class="col-md-3">
+          <small class="text-muted">Created By</small>
+          <div><%= dispatch.createdBy ? dispatch.createdBy.fullName : '-' %></div>
+        </div>
+        <div class="col-md-3">
+          <small class="text-muted">Created At</small>
+          <div><%= formatDate(dispatch.createdAt, true) %></div>
+        </div>
+        <div class="col-md-3">
+          <small class="text-muted">Updated By</small>
+          <div><%= dispatch.updatedBy ? dispatch.updatedBy.fullName : '-' %></div>
+        </div>
+        <div class="col-md-3">
+          <small class="text-muted">Updated At</small>
+          <div><%= formatDate(dispatch.updatedAt, true) %></div>
+        </div>
+      </div>
+
+      <hr>
+
+      <div class="row g-3 align-items-start">
+        <div class="col-12 col-sm-6 col-lg-4">
+          <small class="text-muted d-block mb-1">Dispatch Date</small>
+          <div><%= formatDate(dispatch.dispatchDate) %></div>
+        </div>
+        <div class="col-12 col-sm-6 col-lg-4">
+          <small class="text-muted d-block mb-1">Orders / Leads</small>
+          <div><%= parties.length ? parties.length + ' linked' : 'Not linked' %></div>
+        </div>
+        <div class="col-12 col-sm-6 col-lg-4">
+          <small class="text-muted d-block mb-1">Reference</small>
+          <div><%= dispatch.reference || '-' %></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SUMMARY CARDS -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+      <div class="card shadow-sm summary-card">
+        <div class="card-body">
+          <div class="summary-label">Total Boxes</div>
+          <div class="summary-value"><%= dispatch.totalBoxes %></div>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card shadow-sm summary-card">
+        <div class="card-body">
+          <div class="summary-label">Total Chairs</div>
+          <div class="summary-value"><%= dispatch.totalChairs %></div>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card shadow-sm summary-card">
+        <div class="card-body">
+          <div class="summary-label">Chairs in Boxes</div>
+          <div class="summary-value"><%= boxedChairs %></div>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card shadow-sm summary-card">
+        <div class="card-body">
+          <div class="summary-label">Unpacked Chairs</div>
+          <div class="summary-value"><%= looseChairs %></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-4 mb-4">
+    <!-- CONSIGNEE -->
+    <div class="col-lg-6">
+      <div class="card shadow-sm h-100">
+        <div class="card-body">
+          <h5 class="mb-3"><%= parties.length > 1 ? 'Delivery Point' : 'Consignee' %></h5>
+          <% if (!c.name && parties.length > 1) { %>
+            <div class="fw-semibold">Multiple consignees</div>
+            <div class="text-muted small">Each order / lead ships to its own address — see Orders &amp; Leads below.</div>
+          <% } else { %>
+            <div class="fw-semibold"><%= c.name || '-' %></div>
+            <% if (c.address) { %><div><%= c.address %></div><% } %>
+            <% if (c.city || c.state || c.pincode) { %>
+              <div><%= [c.city, c.state].filter(Boolean).join(', ') %><%= c.pincode ? ' - ' + c.pincode : '' %></div>
+            <% } %>
+            <div class="mt-2"><small class="text-muted">Phone:</small> <%= c.phone || '-' %></div>
+          <% } %>
+        </div>
+      </div>
+    </div>
+
+    <!-- TRANSPORT -->
+    <div class="col-lg-6">
+      <div class="card shadow-sm h-100">
+        <div class="card-body">
+          <h5 class="mb-3">Courier, Vehicle &amp; Driver</h5>
+          <div class="row g-3">
+            <div class="col-sm-6">
+              <small class="text-muted d-block">Courier / Transporter</small>
+              <div><%= dispatch.courierName || '-' %></div>
+            </div>
+            <div class="col-sm-6">
+              <small class="text-muted d-block">AWB / LR / Tracking No.</small>
+              <div class="text-break"><%= dispatch.trackingNo || '-' %></div>
+            </div>
+            <div class="col-sm-6">
+              <small class="text-muted d-block">Vehicle</small>
+              <div><%= [dispatch.vehicleType, dispatch.vehicleNumber].filter(Boolean).join(' · ') || '-' %></div>
+            </div>
+            <div class="col-sm-6">
+              <small class="text-muted d-block">Driver</small>
+              <div><%= dispatch.driverName || '-' %><%= dispatch.driverPhone ? ' (' + dispatch.driverPhone + ')' : '' %></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ORDERS & LEADS -->
+  <% if (parties.length) { %>
+    <div class="card shadow-sm mb-4">
+      <div class="card-body">
+        <h5 class="mb-3">Orders &amp; Leads (<%= parties.length %>)</h5>
+        <div class="table-responsive">
+          <table class="table table-bordered table-sm align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Order / Lead</th>
+                <th>Invoice No</th>
+                <th>Ship To</th>
+                <th>Boxes</th>
+                <th class="text-end">Chairs</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% parties.forEach(p => { const pc = p.customer || {}; %>
+                <tr>
+                  <td class="text-nowrap">
+                    <span class="badge channel-badge-<%= p.channel %> me-1"><%= DISPATCH_CHANNEL_LABELS[p.channel] || p.channel %></span>
+                    <a href="<%= p.kind === 'ORDER' ? '/orders/' + p.order : '/leads/' + p.lead %>" class="text-decoration-none"><%= p.label %></a>
+                  </td>
+                  <td><%= p.invoiceNo || '-' %></td>
+                  <td class="small">
+                    <strong><%= pc.name || '-' %></strong>
+                    <%= [pc.address, pc.city, pc.state].filter(Boolean).join(', ') %><%= pc.pincode ? ' - ' + pc.pincode : '' %><%= pc.phone ? ' · ' + pc.phone : '' %>
+                  </td>
+                  <td class="small"><%= p.boxNos.length ? p.boxNos.join(', ') : '-' %></td>
+                  <td class="text-end fw-semibold"><%= p.chairs %></td>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  <% } %>
+
+  <!-- DELIVERY -->
+  <div class="card shadow-sm mb-4">
+    <div class="card-body">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="mb-0">Delivery</h5>
+        <span class="badge <%= DISPATCH_STATUS_BADGES[dispatch.status] %>"><%= DISPATCH_STATUS_LABELS[dispatch.status] %></span>
+      </div>
+
+      <% if (dispatch.status === 'DELIVERED') { %>
+        <div class="row g-3">
+          <div class="col-md-4">
+            <small class="text-muted d-block">Delivered On</small>
+            <div><%= formatDate(dispatch.deliveredAt) %></div>
+          </div>
+          <div class="col-md-4">
+            <small class="text-muted d-block">Received By</small>
+            <div><%= dispatch.receivedBy || '-' %></div>
+          </div>
+          <div class="col-md-4">
+            <small class="text-muted d-block">Remarks</small>
+            <div><%= dispatch.deliveryNotes || '-' %></div>
+          </div>
+        </div>
+      <% } else if (dispatch.status === 'CANCELLED') { %>
+        <div class="row g-3">
+          <div class="col-md-4">
+            <small class="text-muted d-block">Cancelled On</small>
+            <div><%= formatDate(dispatch.cancelledAt, true) %></div>
+          </div>
+          <div class="col-md-8">
+            <small class="text-muted d-block">Reason</small>
+            <div><%= dispatch.cancelReason || '-' %></div>
+          </div>
+        </div>
+        <p class="small text-muted mt-3 mb-0">The chairs were returned to stock and the boxes are back In Stock.</p>
+      <% } else { %>
+        <form method="POST" action="/warehouse/dispatches/<%= dispatch._id %>/delivered">
+          <div class="row g-3">
+            <div class="col-md-3">
+              <label class="form-label text-muted small fw-semibold">Delivered On</label>
+              <input type="date" name="deliveredAt" class="form-control" value="<%= todayInput %>" min="<%= dispatchDateInput %>" max="<%= todayInput %>">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label text-muted small fw-semibold">Received By</label>
+              <input type="text" name="receivedBy" class="form-control" maxlength="100" placeholder="Receiver's name (optional)">
+            </div>
+            <div class="col-md-5">
+              <label class="form-label text-muted small fw-semibold">Remarks</label>
+              <input type="text" name="deliveryNotes" class="form-control" maxlength="500" placeholder="e.g. delivered in good condition (optional)">
+            </div>
+          </div>
+          <div class="d-flex justify-content-end gap-2 mt-3">
+            <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#cancelModal">Cancel Dispatch</button>
+            <button type="submit" class="btn btn-sm btn-outline-success">Mark Delivered</button>
+          </div>
+        </form>
+      <% } %>
+    </div>
+  </div>
+
+  <!-- PRODUCT SUMMARY -->
+  <div class="card shadow-sm mb-4">
+    <div class="card-body">
+      <h5 class="mb-3">Chairs Dispatched</h5>
+      <div class="table-responsive">
+        <table class="table table-bordered table-sm align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Product</th>
+              <th>Color</th>
+              <th class="text-end">In Boxes</th>
+              <th class="text-end">Unpacked</th>
+              <th class="text-end">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% summary.forEach(s => { %>
+              <tr>
+                <td><%= s.productName %></td>
+                <td><%= s.colorName %></td>
+                <td class="text-end"><%= s.boxed %></td>
+                <td class="text-end"><%= s.loose %></td>
+                <td class="text-end fw-semibold"><%= s.boxed + s.loose %></td>
+              </tr>
+            <% }) %>
+          </tbody>
+          <tfoot class="table-light">
+            <tr>
+              <th colspan="2" class="text-end">Total</th>
+              <th class="text-end"><%= boxedChairs %></th>
+              <th class="text-end"><%= looseChairs %></th>
+              <th class="text-end"><%= dispatch.totalChairs %></th>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOXES -->
+  <% if (dispatch.boxes.length) { %>
+    <div class="card shadow-sm mb-4">
+      <div class="card-body">
+        <h5 class="mb-3">Boxes (<%= dispatch.boxes.length %>)</h5>
+        <div class="table-responsive">
+          <table class="table table-bordered table-sm align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Box No</th>
+                <th>Type</th>
+                <th>Contents</th>
+                <th class="text-end">Chairs</th>
+                <% if (parties.length > 1) { %><th>For</th><% } %>
+              </tr>
+            </thead>
+            <tbody>
+              <% const partyLabel = Object.fromEntries(parties.map(p => [p.key, p.label])); %>
+              <% dispatch.boxes.forEach(b => { %>
+                <tr>
+                  <td class="fw-semibold"><%= b.boxNo %></td>
+                  <td><%= BOX_TYPE_LABELS[b.boxType] || b.boxType %></td>
+                  <td class="small"><%= b.items.map(i => `${i.productName} (${i.colorName}) × ${i.quantity}`).join(', ') %></td>
+                  <td class="text-end"><%= b.totalChairs %></td>
+                  <% if (parties.length > 1) { %><td class="small"><%= partyLabel[b.party] || '-' %></td><% } %>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  <% } %>
+
+  <!-- NOTES -->
+  <% if (dispatch.notes) { %>
+    <div class="card shadow-sm mb-4">
+      <div class="card-body">
+        <h5 class="mb-3">Notes</h5>
+        <div class="border rounded p-3 bg-light"><%= dispatch.notes %></div>
+      </div>
+    </div>
+  <% } %>
+
+  <!-- ACTIONS -->
+  <% if (dispatch.status !== 'CANCELLED') { %>
+    <div class="d-flex justify-content-end">
+      <a href="/warehouse/dispatches/<%= dispatch._id %>/edit" class="btn btn-primary">Edit Dispatch</a>
+    </div>
+  <% } %>
+
+</div>
+
+<% if (isActive) { %>
+  <!-- CANCEL MODAL -->
+  <div class="modal fade" id="cancelModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <form method="POST" action="/warehouse/dispatches/<%= dispatch._id %>/cancel">
+          <div class="modal-header">
+            <h5 class="modal-title">Cancel Dispatch</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          </div>
+          <div class="modal-body">
+            <p>Cancel dispatch <strong><%= dispatch.dispatchNo %></strong>? The <%= dispatch.totalChairs %> chair(s) go back into stock and the boxes return to In Stock.</p>
+            <label class="form-label text-muted small fw-semibold">Reason</label>
+            <textarea name="cancelReason" class="form-control" rows="2" maxlength="500" required></textarea>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            <button type="submit" class="btn btn-danger">Yes, Cancel Dispatch</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+<% } %>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

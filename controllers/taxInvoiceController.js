@@ -33,6 +33,9 @@ async function generateInvoiceNumber() {
   return `${prefix}${String(nextSeq).padStart(3, '0')}`;
 }
 
+// Stock now leaves the warehouse at dispatch; only invoices created before that change moved stock
+const invoiceMovedStock = (invoice) => invoice.stockDeducted !== false;
+
 /**
  * Deducts or restores stock for items in a Tax Invoice.
  * @param {Array} items - Array of invoice item objects
@@ -86,6 +89,7 @@ exports.generateFromPI = async (req, res) => {
       order: pi.order,
       channel: pi.channel || 'DIRECT',
       isInternal: !!pi.isInternal,
+      stockDeducted: false,
       invoiceNumber,
       invoiceSequence: invoiceCount + 1,
 
@@ -113,9 +117,6 @@ exports.generateFromPI = async (req, res) => {
 
       createdBy: new mongoose.mongo.ObjectId(req.session.user.id)
     });
-
-    // Deduct stock for all items added from PI
-    await updateStockForItems(taxInvoice.items, 'deduct');
 
     return res.redirect(`${ownerPathFor(pi)}/pi/${pi._id}/invoices`);
   } catch (err) {
@@ -308,8 +309,10 @@ exports.update = async (req, res) => {
       return res.status(400).send('Deleted Tax Invoices cannot be edited.');
     }
 
-    // Step A: Restore original stock balance before saving updates
-    if (invoice.items && invoice.items.length > 0) {
+    const movedStock = invoiceMovedStock(invoice);
+
+    // Step A: Older invoices deducted stock themselves; restore it before applying the edit
+    if (movedStock && invoice.items && invoice.items.length > 0) {
       await updateStockForItems(invoice.items, 'restore');
     }
 
@@ -386,8 +389,8 @@ exports.update = async (req, res) => {
       invoice.items.push(item);
     }
 
-    // Step B: Deduct stock for updated line items
-    await updateStockForItems(invoice.items, 'deduct');
+    // Step B: Re-deduct for older invoices so their stock effect is unchanged
+    if (movedStock) await updateStockForItems(invoice.items, 'deduct');
 
     // 3. Financial Recalculation Engine
     const gstEnabled = !!req.body.gstEnabled;
@@ -434,8 +437,8 @@ exports.deleteInvoice = async (req, res) => {
       return res.status(400).send('Invoice already deleted');
     }
 
-    // Restore inventory when invoice is deleted
-    if (invoice.items && invoice.items.length > 0) {
+    // Restore inventory only for older invoices that deducted it
+    if (invoiceMovedStock(invoice) && invoice.items && invoice.items.length > 0) {
       await updateStockForItems(invoice.items, 'restore');
     }
 

@@ -78,6 +78,12 @@ const TaxInvoiceSchema = new mongoose.Schema({
     index: true
   },
 
+  // Stock now leaves at dispatch. Invoices created before that change deducted stock themselves;
+  // those have no value here (no default on purpose) and still restore/re-deduct on edit/delete.
+  stockDeducted: {
+    type: Boolean
+  },
+
   invoiceNumber: {
     type: String,
     required: true,

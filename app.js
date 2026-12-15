@@ -71,6 +71,7 @@ const productCategoryRoutes = require('./routes/productCategories');
 const subAssemblyRoutes = require('./routes/subAssemblies');
 const productionRoutes = require('./routes/productions');
 const ordersRouter = require('./routes/orders');
+const warehouseRouter = require('./routes/warehouse');
 
 app.use('/', indexRouter);
 app.use('/leads', leadsRouter);
@@ -92,6 +93,7 @@ app.use('/production/product-categories', productCategoryRoutes);
 app.use('/production/sub-assemblies', subAssemblyRoutes);
 app.use('/production/products', productsRouter);
 app.use('/production/productions', productionRoutes);
+app.use('/warehouse', warehouseRouter);
 
 // --- Seeds at startup ---
 (async () => {

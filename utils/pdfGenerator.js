@@ -6,7 +6,8 @@ module.exports.generatePdf = async ({
   template,           // e.g. 'pdf'
   templateData,       // { pi, logoBase64, signBase64, documentTitle }
   filename,           // output pdf filename
-  headerTitle          // 'PROFORMA INVOICE' | 'TAX INVOICE'
+  headerTitle,         // 'PROFORMA INVOICE' | 'TAX INVOICE'
+  pdfOptions = {}      // optional overrides for page.pdf (e.g. no header/footer for box labels)
 }) => {
 
   const browser = await puppeteer.launch({
@@ -155,7 +156,9 @@ module.exports.generatePdf = async ({
       bottom: '50px',
       left: '15mm',
       right: '15mm'
-    }
+    },
+
+    ...pdfOptions
   });
 
   await browser.close();

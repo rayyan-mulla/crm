@@ -1,0 +1,36 @@
+<%
+  // Editable ship-to address for one linked order/lead. Params: partyKey, address, colspan, open
+  const a = address || {};
+  const v = (x) => (x === undefined || x === null) ? '' : x;
+  const field = (f) => `partyAddress[${partyKey}][${f}]`;
+%>
+<tr class="address-row <%= open ? '' : 'd-none' %>" data-for="<%= partyKey %>">
+  <td colspan="<%= colspan %>" class="bg-light">
+    <div class="row g-2">
+      <div class="col-md-4">
+        <label class="form-label text-muted small mb-1">Name</label>
+        <input type="text" class="form-control form-control-sm" data-addr="name" name="<%= field('name') %>" maxlength="300" value="<%= v(a.name) %>">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label text-muted small mb-1">Phone</label>
+        <input type="text" class="form-control form-control-sm" data-addr="phone" name="<%= field('phone') %>" maxlength="300" value="<%= v(a.phone) %>">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label text-muted small mb-1">Pincode</label>
+        <input type="text" class="form-control form-control-sm" data-addr="pincode" name="<%= field('pincode') %>" maxlength="6" value="<%= v(a.pincode) %>">
+      </div>
+      <div class="col-md-6">
+        <label class="form-label text-muted small mb-1">Address</label>
+        <input type="text" class="form-control form-control-sm" data-addr="address" name="<%= field('address') %>" maxlength="300" value="<%= v(a.address) %>">
+      </div>
+      <div class="col-md-3">
+        <label class="form-label text-muted small mb-1">City</label>
+        <input type="text" class="form-control form-control-sm" data-addr="city" name="<%= field('city') %>" maxlength="300" value="<%= v(a.city) %>">
+      </div>
+      <div class="col-md-3">
+        <label class="form-label text-muted small mb-1">State</label>
+        <input type="text" class="form-control form-control-sm" data-addr="state" name="<%= field('state') %>" maxlength="300" value="<%= v(a.state) %>">
+      </div>
+    </div>
+  </td>
+</tr>

@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dispatches - Olive Chairs ERP</title>
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+
+  <style>
+    .sticky-actions { position: sticky; top: 0; z-index: 1020; background: #fff; padding: .5rem 0; }
+    .sticky-pagination { position: sticky; bottom: 0; z-index: 1010; background: #fff; padding: .5rem 0; }
+    /* Row menus must open above the sticky pagination bar (1010) but stay below the sticky header/navbar (1020) */
+    .table .dropdown-menu { z-index: 1015; }
+    .btn-outline-info:hover { color: #fff !important; }
+    .channel-badge-B2B { background-color: #6f42c1; color: #fff; }
+    .channel-badge-AMAZON { background-color: #ff9900; color: #111; }
+    .channel-badge-FLIPKART { background-color: #2874f0; color: #fff; }
+    .channel-badge-SHOPIFY { background-color: #95bf47; color: #111; }
+    .channel-badge-OTHER { background-color: #6c757d; color: #fff; }
+    .channel-badge-MIXED { background-color: #20c997; color: #111; }
+  </style>
+</head>
+
+<body>
+<%- include('../partials/navbar', { user, activePage }) %>
+
+<%
+  const q = (key) => {
+    const value = Array.isArray(query[key]) ? query[key][0] : query[key];
+    return value === undefined || value === null ? '' : String(value);
+  };
+  const filterKeys = ['search', 'fromDate', 'toDate', 'channel', 'status', 'sort'];
+  const buildQuery = (pageNum) => {
+    const params = new URLSearchParams({ page: pageNum, limit });
+    filterKeys.forEach(k => { if (q(k)) params.set(k, q(k)); });
+    return '?' + params.toString();
+  };
+  const fromRow = total ? (page - 1) * limit + 1 : 0;
+  const toRow = Math.min(total, page * limit);
+  const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Kolkata' }) : '-';
+%>
+
+<div class="container py-5">
+
+  <!-- HEADER -->
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <h3>Dispatches</h3>
+    <a href="/warehouse/dispatches/new" class="btn btn-outline-primary">
+      + New Dispatch
+    </a>
+  </div>
+
+  <% if (q('success')) { %>
+    <div class="alert alert-success alert-dismissible fade show">
+      <%= q('success') %>
+      <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+  <% } %>
+  <% if (q('error')) { %>
+    <div class="alert alert-danger alert-dismissible fade show">
+      <%= q('error') %>
+      <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+  <% } %>
+
+  <!-- FILTERS -->
+  <form class="mb-3" method="get" action="/warehouse/dispatches">
+    <input type="hidden" name="limit" value="<%= limit %>">
+    <!-- ROW 1 -->
+    <div class="row g-2">
+      <div class="col-12 col-md-3">
+        <input name="search" class="form-control form-control-sm" placeholder="Dispatch no. / order / customer / AWB / vehicle / box" value="<%= q('search') %>">
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="input-group input-group-sm">
+          <span class="input-group-text">From</span>
+          <input type="date" name="fromDate" class="form-control" value="<%= q('fromDate') %>">
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="input-group input-group-sm">
+          <span class="input-group-text">To</span>
+          <input type="date" name="toDate" class="form-control" value="<%= q('toDate') %>">
+        </div>
+      </div>
+      <div class="col-12 col-md-3">
+        <select name="channel" class="form-select form-select-sm">
+          <option value="">All Channels</option>
+          <% channels.forEach(ch => { %>
+            <option value="<%= ch %>" <%= q('channel') === ch ? 'selected' : '' %>><%= DISPATCH_CHANNEL_LABELS[ch] %></option>
+          <% }) %>
+        </select>
+      </div>
+    </div>
+
+    <!-- ROW 2 -->
+    <div class="row g-2 mt-1">
+      <div class="col-6 col-md-3">
+        <select name="status" class="form-select form-select-sm">
+          <option value="">All Statuses</option>
+          <% statuses.forEach(s => { %>
+            <option value="<%= s %>" <%= q('status') === s ? 'selected' : '' %>><%= DISPATCH_STATUS_LABELS[s] %></option>
+          <% }) %>
+        </select>
+      </div>
+      <div class="col-6 col-md-3">
+        <select name="sort" class="form-select form-select-sm">
+          <option value="newest" <%= (q('sort') || 'newest') === 'newest' ? 'selected' : '' %>>Newest First</option>
+          <option value="oldest" <%= q('sort') === 'oldest' ? 'selected' : '' %>>Oldest First</option>
+        </select>
+      </div>
+      <div class="col-12 col-md-6">
+        <div class="d-flex gap-2">
+          <button type="submit" class="btn btn-sm btn-primary flex-grow-1">Filter</button>
+          <button type="submit" class="btn btn-sm btn-danger flex-grow-1" formaction="/warehouse/dispatches/export/pdf" formmethod="get">PDF</button>
+          <button type="submit" class="btn btn-sm btn-success flex-grow-1" formaction="/warehouse/dispatches/export/excel" formmethod="get">Excel</button>
+          <button type="submit" class="btn btn-sm btn-secondary flex-grow-1" formaction="/warehouse/dispatches/export/csv" formmethod="get">CSV</button>
+        </div>
+      </div>
+    </div>
+  </form>
+
+  <!-- PER PAGE + RESULT COUNT -->
+  <div class="sticky-actions d-flex justify-content-between align-items-center mb-2">
+    <form class="d-flex align-items-center gap-2 mb-0" method="get" action="/warehouse/dispatches">
+      <span class="small">Per page</span>
+      <% filterKeys.forEach(k => { if (q(k)) { %>
+        <input type="hidden" name="<%= k %>" value="<%= q(k) %>">
+      <% } }) %>
+      <input type="hidden" name="page" value="1">
+      <select name="limit" class="form-select form-select-sm" style="width:auto;min-width:80px" onchange="this.form.submit()">
+        <% [10, 25, 50, 100].forEach(n => { %>
+          <option value="<%= n %>" <%= +limit === n ? 'selected' : '' %>><%= n %></option>
+        <% }) %>
+      </select>
+    </form>
+    <div class="small text-muted">
+      Showing <strong><%= fromRow %>–<%= toRow %></strong> of <strong><%= total %></strong> dispatch(es)
+    </div>
+  </div>
+
+  <div class="card shadow-sm">
+    <div class="card-body">
+      <% if (dispatches.length) { %>
+        <div class="table-responsive">
+          <table class="table table-sm table-hover align-middle">
+            <thead class="table-light">
+              <tr>
+                <th>Dispatch</th>
+                <th>Consignee</th>
+                <th class="text-end">Boxes</th>
+                <th class="text-end">Chairs</th>
+                <th>Courier / Vehicle</th>
+                <th>Driver</th>
+                <th>Status</th>
+                <th class="text-end">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% dispatches.forEach(d => { %>
+                <tr>
+                  <td>
+                    <span class="badge channel-badge-<%= d.channel %> mb-1"><%= DISPATCH_CHANNEL_LABELS[d.channel] %></span>
+                    <div class="fw-semibold"><%= d.dispatchNo %></div>
+                    <div class="small text-muted"><%= fmtDate(d.dispatchDate) %><%= d.reference ? ' · ' + d.reference : '' %></div>
+                    <% const linked = d.parties || []; if (linked.length) { %>
+                      <div class="small" title="<%= linked.map(p => p.label).join(', ') %>">
+                        <%= linked[0].label %><%= linked.length > 1 ? ' +' + (linked.length - 1) + ' more' : '' %>
+                      </div>
+                    <% } %>
+                  </td>
+                  <td>
+                    <% const linkedParties = d.parties || []; %>
+                    <% if (!(d.customer && d.customer.name) && linkedParties.length > 1) { %>
+                      <div><%= linkedParties.length %> consignees</div>
+                      <div class="small text-muted"><%= [...new Set(linkedParties.map(p => p.customer && p.customer.city).filter(Boolean))].join(', ') %></div>
+                    <% } else { %>
+                      <div><%= (d.customer && d.customer.name) || '-' %></div>
+                      <div class="small text-muted"><%= [d.customer && d.customer.city, d.customer && d.customer.state].filter(Boolean).join(', ') %></div>
+                    <% } %>
+                  </td>
+                  <td class="text-end"><%= d.totalBoxes %></td>
+                  <td class="text-end"><%= d.totalChairs %></td>
+                  <td class="small">
+                    <% if (d.courierName) { %><div><%= d.courierName %><%= d.trackingNo ? ' · ' + d.trackingNo : '' %></div><% } %>
+                    <% if (d.vehicleNumber || d.vehicleType) { %><div class="text-muted"><%= [d.vehicleType, d.vehicleNumber].filter(Boolean).join(' · ') %></div><% } %>
+                  </td>
+                  <td class="small">
+                    <%= d.driverName || '-' %>
+                    <% if (d.driverPhone) { %><div class="text-muted"><%= d.driverPhone %></div><% } %>
+                  </td>
+                  <td><span class="badge <%= DISPATCH_STATUS_BADGES[d.status] %>"><%= DISPATCH_STATUS_LABELS[d.status] %></span></td>
+                  <td class="text-end text-nowrap">
+                    <!-- VIEW -->
+                    <a href="/warehouse/dispatches/<%= d._id %>" class="btn btn-sm btn-outline-info" title="View Dispatch">View</a>
+
+                    <!-- DOCUMENTS -->
+                    <div class="dropdown d-inline-block">
+                      <button type="button" class="btn btn-sm btn-outline-success dropdown-toggle" data-bs-toggle="dropdown"
+                        data-bs-popper-config='{"strategy":"fixed"}'>Documents</button>
+                      <ul class="dropdown-menu dropdown-menu-end">
+                        <li><a class="dropdown-item" href="/warehouse/dispatches/<%= d._id %>/slip" target="_blank">Dispatch Slip</a></li>
+                        <li><a class="dropdown-item" href="/warehouse/dispatches/<%= d._id %>/packing-list" target="_blank">Packing List</a></li>
+                        <li>
+                          <a class="dropdown-item <%= d.totalBoxes ? '' : 'disabled' %>" href="/warehouse/dispatches/<%= d._id %>/labels" target="_blank">
+                            Box Labels<%= d.totalBoxes ? ' (' + d.totalBoxes + ')' : '' %>
+                          </a>
+                        </li>
+                      </ul>
+                    </div>
+
+                    <!-- EDIT -->
+                    <a href="/warehouse/dispatches/<%= d._id %>/edit" class="btn btn-sm btn-outline-primary <%= d.status === 'CANCELLED' ? 'disabled' : '' %>" title="Edit transport details">Edit</a>
+
+                    <!-- CANCEL -->
+                    <button type="button" class="btn btn-sm btn-outline-danger <%= d.status === 'DISPATCHED' ? '' : 'disabled' %>" <%= d.status === 'DISPATCHED' ? '' : 'disabled' %>
+                      data-bs-toggle="modal" data-bs-target="#cancelModal" data-id="<%= d._id %>" data-name="<%= d.dispatchNo %>" data-chairs="<%= d.totalChairs %>"
+                      title="<%= d.status === 'DISPATCHED' ? 'Cancel Dispatch' : 'Only dispatched shipments can be cancelled' %>">
+                      Cancel
+                    </button>
+                  </td>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- PAGINATION -->
+        <div class="sticky-pagination mt-2">
+          <nav>
+            <ul class="pagination justify-content-center flex-nowrap">
+              <li class="page-item <%= page === 1 ? 'disabled' : '' %>">
+                <a class="page-link" href="<%= buildQuery(Math.max(1, page - 1)) %>">&laquo;</a>
+              </li>
+              <% for (let p = Math.max(1, page - 2); p <= Math.min(totalPages, page + 2); p++) { %>
+                <li class="page-item <%= p === page ? 'active' : '' %>">
+                  <a class="page-link" href="<%= buildQuery(p) %>"><%= p %></a>
+                </li>
+              <% } %>
+              <li class="page-item <%= page === totalPages ? 'disabled' : '' %>">
+                <a class="page-link" href="<%= buildQuery(Math.min(totalPages, page + 1)) %>">&raquo;</a>
+              </li>
+            </ul>
+          </nav>
+        </div>
+      <% } else { %>
+        <p class="text-muted text-center mb-0 py-3">No dispatches found<%= filterKeys.some(k => q(k) && k !== 'sort') ? ' for the selected filters' : '' %>.</p>
+      <% } %>
+    </div>
+  </div>
+
+</div>
+
+<!-- CANCEL MODAL -->
+<div class="modal fade" id="cancelModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <form id="cancelForm" method="POST">
+        <input type="hidden" name="returnTo" value="list">
+        <div class="modal-header">
+          <h5 class="modal-title">Cancel Dispatch</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <p>Cancel dispatch <strong id="cancelName"></strong>? The <span id="cancelChairs"></span> chair(s) go back into stock and the boxes return to In Stock.</p>
+          <label class="form-label text-muted small fw-semibold">Reason</label>
+          <textarea name="cancelReason" class="form-control" rows="2" maxlength="500" required></textarea>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+          <button type="submit" class="btn btn-danger">Yes, Cancel Dispatch</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+  document.getElementById('cancelModal').addEventListener('show.bs.modal', event => {
+    const button = event.relatedTarget;
+    document.getElementById('cancelForm').action = `/warehouse/dispatches/${button.getAttribute('data-id')}/cancel`;
+    document.getElementById('cancelName').textContent = button.getAttribute('data-name');
+    document.getElementById('cancelChairs').textContent = button.getAttribute('data-chairs');
+  });
+</script>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
