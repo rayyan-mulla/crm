@@ -536,8 +536,8 @@ exports.delete = async (req, res) => {
   const { deleteReason } = req.body;
   const user = req.session.user;
 
-  if (user.role !== 'admin') {
-    return res.status(403).send('Only admin can delete PI');
+  if (!req.can('pis', 'delete')) {
+    return res.status(403).send("You don't have access to delete PIs");
   }
 
   if (!deleteReason?.trim()) {

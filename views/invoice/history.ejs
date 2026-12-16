@@ -151,7 +151,7 @@
                     </a>
 
                     <!-- Edit -->
-                    <% if (!isDeleted && user.role === 'admin') { %>
+                    <% if (!isDeleted && can('invoices', 'edit')) { %>
                       <a
                         href="<%= owner.basePath %>/pi/<%= pi._id %>/invoices/<%= inv._id %>/edit"
                         class="btn btn-sm btn-outline-primary"
@@ -160,7 +160,7 @@
                       </a>
                     <% } %>
 
-                    <% if (user.role === 'admin' && !isDeleted) { %>
+                    <% if (can('invoices', 'delete') && !isDeleted) { %>
                       <button
                         type="button"
                         class="btn btn-sm btn-outline-danger"

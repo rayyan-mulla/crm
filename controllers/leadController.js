@@ -140,14 +140,15 @@ exports.listLeads = async (req, res) => {
 
     const sessionUser = req.session.user;
     const sessionId = sessionUser ? (sessionUser.id || sessionUser._id || sessionUser.uid) : null;
-    const isAdmin = sessionUser && sessionUser.role === 'admin';
+    // "Work on all leads" can edit any lead; others only the leads assigned to them
+    const allLeads = req.can('leads', 'all');
 
     // Add canEdit flag to each lead
     leads = leads.map(l => {
       const assignedId = l.assignedTo ? l.assignedTo._id.toString() : null;
-      const canEdit =
-        !!isAdmin ||
-        (!!sessionId && !!assignedId && assignedId === String(sessionId));
+      const canEdit = req.can('leads', 'edit') && (
+        !!allLeads ||
+        (!!sessionId && !!assignedId && assignedId === String(sessionId)));
 
       return {
         ...l,
@@ -203,7 +204,8 @@ exports.postCreate = async (req, res) => {
       leadSource
     } = req.body;
 
-    const isAdmin = req.session.user.role === 'admin';
+    // Users who assign leads create them unassigned ("New"); others get the lead assigned to themselves
+    const canAssign = req.can('leads', 'assign');
 
     const lead = new Lead({
       date: date ? new Date(date) : new Date(),
@@ -216,8 +218,8 @@ exports.postCreate = async (req, res) => {
       requirement,
       source: 'manual',
       leadSource: leadSource || null,
-      status: isAdmin ? 'New' : 'Assigned',
-      assignedTo: isAdmin ? null : new mongoose.mongo.ObjectId(req.session.user.id),
+      status: canAssign ? 'New' : 'Assigned',
+      assignedTo: canAssign ? null : new mongoose.mongo.ObjectId(req.session.user.id),
       sourceMeta: {
         createdBy: new mongoose.mongo.ObjectId(req.session.user.id),
         createdAt: new Date(),
@@ -225,7 +227,7 @@ exports.postCreate = async (req, res) => {
       },
       statusHistory: [
         {
-          status: isAdmin ? 'New' : 'Assigned',
+          status: canAssign ? 'New' : 'Assigned',
           changedBy: new mongoose.mongo.ObjectId(req.session.user.id),
           changedAt: new Date()
         }
@@ -374,7 +376,7 @@ exports.getLead = async (req, res) => {
     }
 
     let users = [];
-    if (req.session.user && req.session.user.role === 'admin') {
+    if (req.can('leads', 'assign')) {
       users = await User.find(
         { role: { $in: ['user', 'admin'] } },
         'fullName username role'
@@ -442,8 +444,8 @@ exports.getLead = async (req, res) => {
     const sessionId = sessionUser ? (sessionUser.id || sessionUser._id || sessionUser.uid) : null;
     const assignedId = lead.assignedTo ? lead.assignedTo._id.toString() : null;
 
-    lead.canEdit = sessionUser.role === 'admin' ||
-                   (assignedId && assignedId === sessionId.toString());
+    lead.canEdit = req.can('leads', 'edit') && (req.can('leads', 'all') ||
+                   !!(assignedId && assignedId === sessionId.toString()));
 
     console.log("DEBUG session check:", {
       hasReplied: lead.hasReplied,
@@ -503,7 +505,7 @@ exports.assignLead = async (req, res) => {
 // Bulk-assign multiple leads to a single user (AJAX version)
 exports.bulkAssignLeads = async (req, res) => {
   try {
-    if (!req.session?.user || req.session.user.role !== 'admin') {
+    if (!req.can || !req.can('leads', 'assign')) {
       return res.status(403).json({ error: 'Forbidden' });
     }
 
@@ -573,8 +575,7 @@ exports.bulkAssignLeads = async (req, res) => {
 // Bulk-delete multiple leads (AJAX version)
 exports.bulkDeleteLeads = async (req, res) => {
   try {
-    // Only admins can bulk delete
-    if (!req.session?.user || req.session.user.role !== 'admin') {
+    if (!req.can || !req.can('leads', 'delete')) {
       return res.status(403).json({ error: 'Forbidden' });
     }
 

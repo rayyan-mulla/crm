@@ -1,0 +1,104 @@
+<%
+  // Params: groups (MODULE_GROUPS), actionLabels, selected ({ module: [actions] })
+  const chosen = selected || {};
+  const has = (m, a) => Array.isArray(chosen[m]) && chosen[m].includes(a);
+  const columns = ['view', 'create', 'edit', 'delete'];
+%>
+<style>
+  #permMatrix .perm-group td {
+    background: #eef2f7;
+    color: #344054;
+    font-weight: 700;
+    font-size: .8rem;
+    text-transform: uppercase;
+    letter-spacing: .5px;
+    border-top: 2px solid #d0d7e2;
+  }
+  #permMatrix .perm-row td { padding-top: .6rem; padding-bottom: .6rem; }
+  #permMatrix .perm-row.has-access td:first-child { box-shadow: inset 3px 0 0 #0d6efd; }
+</style>
+
+<p class="small text-muted mb-3">Tick what this user can do in each module. Any action also gives View; a module without View is hidden from the user.</p>
+
+<div class="table-responsive border rounded">
+  <table class="table table-sm table-hover align-middle mb-0" id="permMatrix">
+    <thead class="table-light">
+      <tr>
+        <th style="width:280px" class="ps-3">Module</th>
+        <% columns.forEach(a => { %><th class="text-center" style="width:80px"><%= actionLabels[a] %></th><% }) %>
+        <th>Extra Access</th>
+        <th class="text-center pe-3" style="width:60px">All</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% groups.forEach(g => { %>
+        <tr class="perm-group"><td colspan="<%= columns.length + 3 %>" class="ps-3"><%= g.label %></td></tr>
+        <% g.modules.forEach(m => { %>
+          <tr class="perm-row" data-module="<%= m.key %>">
+            <td class="ps-3">
+              <div class="fw-semibold"><%= m.label %></div>
+              <% (m.hint || []).forEach(h => { %><div class="small text-muted"><%= h %></div><% }) %>
+            </td>
+            <% columns.forEach(a => { %>
+              <td class="text-center">
+                <% if (m.actions.includes(a)) { %>
+                  <input type="checkbox" class="form-check-input perm-check" name="perm[<%= m.key %>][]" value="<%= a %>" data-action="<%= a %>"
+                    aria-label="<%= m.label %> <%= actionLabels[a] %>" <%= has(m.key, a) ? 'checked' : '' %>>
+                <% } %>
+              </td>
+            <% }) %>
+            <td class="small">
+              <% Object.entries(m.extras || {}).forEach(([key, label]) => { %>
+                <div class="form-check mb-0">
+                  <input type="checkbox" class="form-check-input perm-check" id="perm-<%= m.key %>-<%= key %>" name="perm[<%= m.key %>][]" value="<%= key %>" data-action="<%= key %>" <%= has(m.key, key) ? 'checked' : '' %>>
+                  <label class="form-check-label" for="perm-<%= m.key %>-<%= key %>"><%= label %></label>
+                </div>
+              <% }) %>
+            </td>
+            <td class="text-center pe-3"><input type="checkbox" class="form-check-input perm-all" aria-label="All <%= m.label %>"></td>
+          </tr>
+        <% }) %>
+      <% }) %>
+    </tbody>
+  </table>
+</div>
+
+<script>
+  (function () {
+    const matrix = document.getElementById('permMatrix');
+    const rows = [...matrix.querySelectorAll('.perm-row')];
+    const checks = (row) => [...row.querySelectorAll('.perm-check')];
+
+    function syncRow(row) {
+      const all = checks(row);
+      row.querySelector('.perm-all').checked = all.length > 0 && all.every(c => c.checked);
+      // Blue marker on modules the user has any access to
+      row.classList.toggle('has-access', all.some(c => c.checked));
+    }
+
+    matrix.addEventListener('change', (e) => {
+      const row = e.target.closest('.perm-row');
+      if (!row) return;
+      const view = row.querySelector('[data-action="view"]');
+      if (e.target.classList.contains('perm-all')) {
+        checks(row).forEach(c => { c.checked = e.target.checked; });
+      } else if (e.target.dataset.action === 'view' && !e.target.checked) {
+        // Without View nothing else makes sense
+        checks(row).forEach(c => { c.checked = false; });
+      } else if (e.target.checked && view) {
+        view.checked = true;
+      }
+      syncRow(row);
+    });
+
+    document.querySelectorAll('[data-perm-preset]').forEach(btn => btn.addEventListener('click', () => {
+      const preset = btn.dataset.permPreset;
+      rows.forEach(row => {
+        checks(row).forEach(c => { c.checked = preset === 'all' || (preset === 'view' && c.dataset.action === 'view'); });
+        syncRow(row);
+      });
+    }));
+
+    rows.forEach(syncRow);
+  })();
+</script>

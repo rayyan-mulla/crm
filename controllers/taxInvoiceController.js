@@ -163,7 +163,7 @@ exports.invoiceHistory = async (req, res) => {
     pi,
     invoices,
     user: req.session.user,
-    canCreateInvoice: owner.canEdit && owner.documentsAllowed,
+    canCreateInvoice: owner.canEdit && owner.documentsAllowed && req.can('invoices', 'create'),
     activePage: owner.kind === 'order' ? 'orders' : 'proformaInvoice',
     showBack: true
   });
@@ -174,8 +174,8 @@ exports.editForm = async (req, res) => {
     const { invoiceId } = req.params;
     const user = req.session.user;
 
-    if (user?.role !== 'admin') {
-      return res.status(403).send('Not authorized. Only administrators can edit Tax Invoices.');
+    if (!req.can('invoices', 'edit')) {
+      return res.status(403).send("You don't have access to edit Tax Invoices.");
     }
 
     const invoice = await TaxInvoice.findById(invoiceId).lean();
@@ -284,7 +284,7 @@ exports.update = async (req, res) => {
     const { piId, invoiceId } = req.params;
     const user = req.session.user;
 
-    if (user?.role !== 'admin') {
+    if (!req.can('invoices', 'edit')) {
       return res.status(403).send('Not authorized.');
     }
 

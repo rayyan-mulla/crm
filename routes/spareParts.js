@@ -1,16 +1,16 @@
 const express = require('express');
 const router = express.Router();
 const controller = require('../controllers/sparePartsController');
-const { isAdmin } = require('../middlewares/auth');
+const { isLoggedIn, can } = require('../middlewares/auth');
 
-router.use(isAdmin);
+const M = 'spareParts';
+router.use(isLoggedIn);
 
-router.get('/', controller.index);
-router.get('/new', controller.newForm);
-router.post('/', controller.create);
-
-router.get('/:id/edit', controller.editForm);
-router.post('/:id', controller.update);
-router.post('/:id/delete', controller.destroy);
+router.get('/', can(M, 'view'), controller.index);
+router.get('/new', can(M, 'create'), controller.newForm);
+router.post('/', can(M, 'create'), controller.create);
+router.get('/:id/edit', can(M, 'edit'), controller.editForm);
+router.post('/:id', can(M, 'edit'), controller.update);
+router.post('/:id/delete', can(M, 'delete'), controller.destroy);
 
 module.exports = router;

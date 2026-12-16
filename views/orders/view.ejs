@@ -23,7 +23,9 @@
 <%- include('../partials/navbar', { user, activePage }) %>
 
 <%
-  const isAdmin = user && user.role === 'admin';
+  const canEditOrder = can('orders', 'edit');
+  const canDeleteOrder = can('orders', 'delete');
+  const canViewDispatches = can('dispatches', 'view');
   const money = (value) => {
     const amount = Number(value);
     return Number.isFinite(amount)
@@ -231,6 +233,7 @@
         <div class="card-body">
           <h5 class="mb-3">Status &amp; Shipping</h5>
           <form method="POST" action="/orders/<%= order._id %>/status">
+            <fieldset <%= canEditOrder ? '' : 'disabled' %>>
             <div class="row g-2">
               <div class="col-md-4">
                 <label class="form-label text-muted small fw-semibold">Status</label>
@@ -249,9 +252,12 @@
                 <input type="text" name="trackingId" class="form-control" maxlength="100" value="<%= order.trackingId || '' %>">
               </div>
             </div>
-            <div class="text-end mt-3">
-              <button class="btn btn-outline-primary btn-sm">Update Status</button>
-            </div>
+            <% if (canEditOrder) { %>
+              <div class="text-end mt-3">
+                <button class="btn btn-outline-primary btn-sm">Update Status</button>
+              </div>
+            <% } %>
+            </fieldset>
           </form>
         </div>
       </div>
@@ -335,14 +341,14 @@
   </div>
 
   <!-- DOCUMENTS (Shopify; Amazon/Flipkart only show PIs created before they were turned off) -->
-  <% if (!isInternal || pis.length) { %>
+  <% if (can('pis', 'view') && (!isInternal || pis.length)) { %>
   <div class="card shadow-sm mb-4">
     <div class="card-body">
       <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <h5 class="mb-0">Proforma Invoices &amp; Invoices</h5>
         <div class="d-flex gap-2">
           <a href="/orders/<%= order._id %>/pi" class="btn btn-sm btn-outline-success <%= pis.length ? '' : 'disabled' %>">PI History</a>
-          <% if (!isInternal) { %>
+          <% if (!isInternal && can('pis', 'create')) { %>
             <a href="/orders/<%= order._id %>/pi/create" class="btn btn-sm btn-outline-primary <%= canCreatePi ? '' : 'disabled' %>" title="<%= createTitle %>">+ Create PI</a>
           <% } %>
         </div>
@@ -402,7 +408,7 @@
     <div class="card-body">
       <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <h5 class="mb-0">Dispatches</h5>
-        <% if (isAdmin) { %>
+        <% if (can('dispatches', 'create')) { %>
           <a href="/warehouse/dispatches/new?order=<%= order._id %>" class="btn btn-sm btn-outline-primary <%= closed ? 'disabled' : '' %>">+ Create Dispatch</a>
         <% } %>
       </div>
@@ -417,7 +423,7 @@
                 <th class="text-end">Chairs</th>
                 <th>Courier / Vehicle</th>
                 <th>Status</th>
-                <% if (isAdmin) { %><th class="text-end">Actions</th><% } %>
+                <% if (canViewDispatches) { %><th class="text-end">Actions</th><% } %>
               </tr>
             </thead>
             <tbody>
@@ -429,7 +435,7 @@
                   <td class="text-end"><%= d.totalChairs %></td>
                   <td class="small"><%= [d.courierName, d.trackingNo, d.vehicleNumber].filter(Boolean).join(' · ') || '-' %></td>
                   <td><span class="badge <%= { DISPATCHED: 'bg-primary', DELIVERED: 'bg-success', CANCELLED: 'bg-danger' }[d.status] %>"><%= { DISPATCHED: 'Dispatched', DELIVERED: 'Delivered', CANCELLED: 'Cancelled' }[d.status] %></span></td>
-                  <% if (isAdmin) { %>
+                  <% if (canViewDispatches) { %>
                     <td class="text-end text-nowrap">
                       <a href="/warehouse/dispatches/<%= d._id %>" class="btn btn-sm btn-outline-info">View</a>
                       <a href="/warehouse/dispatches/<%= d._id %>/slip" target="_blank" class="btn btn-sm btn-outline-success">Slip</a>
@@ -451,29 +457,33 @@
     <div class="card-body">
       <h5 class="mb-3">Order Notes</h5>
       <form method="POST" action="/orders/<%= order._id %>/notes">
-        <textarea name="notes" class="form-control" rows="3" maxlength="2000"
+        <textarea name="notes" class="form-control" rows="3" maxlength="2000" <%= canEditOrder ? '' : 'readonly' %>
           placeholder="Packing, courier or customer notes (not sent to the marketplace)"><%= order.notes || '' %></textarea>
-        <div class="text-end mt-2">
-          <button class="btn btn-sm btn-outline-primary">Save Notes</button>
-        </div>
+        <% if (canEditOrder) { %>
+          <div class="text-end mt-2">
+            <button class="btn btn-sm btn-outline-primary">Save Notes</button>
+          </div>
+        <% } %>
       </form>
     </div>
   </div>
 
   <!-- ACTIONS -->
   <div class="d-flex justify-content-end gap-2">
-    <% if (isAdmin) { %>
+    <% if (canDeleteOrder) { %>
       <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#deleteModal"
-        <%= pis.length ? 'disabled title="Delete the PIs for this order first"' : '' %>>
+        <% if (pis.length) { %>disabled title="Delete the PIs for this order first"<% } %>>
         Delete Order
       </button>
     <% } %>
-    <a href="/orders/<%= order._id %>/edit" class="btn btn-primary">Edit Order</a>
+    <% if (canEditOrder) { %>
+      <a href="/orders/<%= order._id %>/edit" class="btn btn-primary">Edit Order</a>
+    <% } %>
   </div>
 
 </div>
 
-<% if (isAdmin) { %>
+<% if (canDeleteOrder) { %>
   <!-- DELETE MODAL -->
   <div class="modal fade" id="deleteModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">

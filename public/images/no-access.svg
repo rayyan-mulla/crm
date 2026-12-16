@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240" role="img" aria-labelledby="t">
+  <title id="t">Access restricted</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#eef3e3"/>
+      <stop offset="1" stop-color="#f6f8fb"/>
+    </linearGradient>
+    <linearGradient id="lock" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8aab43"/>
+      <stop offset="1" stop-color="#6b8a2f"/>
+    </linearGradient>
+  </defs>
+
+  <!-- backdrop -->
+  <ellipse cx="160" cy="118" rx="128" ry="98" fill="url(#bg)"/>
+  <ellipse cx="160" cy="214" rx="92" ry="9" fill="#e3e8ee"/>
+
+  <!-- floating dots -->
+  <circle cx="58" cy="70" r="5" fill="#d8e4c2"/>
+  <circle cx="268" cy="88" r="7" fill="#f3d3d3"/>
+  <circle cx="250" cy="44" r="4" fill="#cfe0f5"/>
+  <circle cx="74" cy="176" r="4" fill="#cfe0f5"/>
+
+  <!-- back page -->
+  <rect x="98" y="40" width="104" height="132" rx="10" fill="#ffffff" stroke="#d5dbe3" stroke-width="2" transform="rotate(-8 150 106)"/>
+  <!-- front page -->
+  <rect x="112" y="36" width="104" height="136" rx="10" fill="#ffffff" stroke="#c9d1db" stroke-width="2"/>
+  <rect x="128" y="56" width="52" height="8" rx="4" fill="#dfe5ec"/>
+  <rect x="128" y="74" width="72" height="6" rx="3" fill="#e9edf2"/>
+  <rect x="128" y="88" width="64" height="6" rx="3" fill="#e9edf2"/>
+  <rect x="128" y="102" width="70" height="6" rx="3" fill="#e9edf2"/>
+
+  <!-- padlock -->
+  <path d="M186 132v-14a22 22 0 0 1 44 0v14" fill="none" stroke="#5d6b7a" stroke-width="9" stroke-linecap="round"/>
+  <rect x="172" y="128" width="72" height="62" rx="12" fill="url(#lock)"/>
+  <rect x="172" y="128" width="72" height="12" rx="6" fill="#ffffff" opacity="0.18"/>
+  <circle cx="208" cy="154" r="8" fill="#ffffff"/>
+  <rect x="204.5" y="156" width="7" height="16" rx="3.5" fill="#ffffff"/>
+
+  <!-- warning badge -->
+  <circle cx="98" cy="150" r="20" fill="#dc3545"/>
+  <rect x="88" y="147" width="20" height="6" rx="3" fill="#ffffff"/>
+</svg>

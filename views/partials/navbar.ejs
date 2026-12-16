@@ -86,236 +86,69 @@
     <div class="collapse navbar-collapse justify-content-end" id="navbarNav">
       <ul class="navbar-nav">
 
-        <!-- Leads Dropdown -->
-        <li class="nav-item dropdown">
-          <a
-            class="nav-link dropdown-toggle 
-              <%= (activePage === 'dashboard' || activePage === 'leads' || activePage === 'reports') ? 'active' : '' %>"
-            href="#"
-            role="button"
-            data-bs-toggle="dropdown"
-          >
-            Leads
-          </a>
+        <%
+          // Menu built from module access: a section shows when the user can view at least one of its pages
+          const canSee = (typeof can === 'function') ? can : () => false;
+          const MENU = [
+            { label: 'Leads', items: [
+              { module: 'dashboard', page: 'dashboard', href: '/', label: 'Dashboard' },
+              { module: 'leads', page: 'leads', href: '/leads', label: 'Leads' },
+              { module: 'reports', page: 'reports', href: '/reports', label: 'Reports' }
+            ] },
+            { label: 'Orders', items: [
+              { module: 'orders', page: 'orders', href: '/orders', label: 'Marketplace Orders' }
+            ] },
+            { label: 'Raw Materials', items: [
+              { module: 'spareParts', page: 'spareParts', href: '/raw-materials/spare-parts', label: 'Spare Parts' },
+              { module: 'sparePartCategories', page: 'sparePartCategories', href: '/raw-materials/spare-part-categories', label: 'Spare Part Categories' }
+            ] },
+            { label: 'Production', items: [
+              { module: 'productCategories', page: 'productCategories', href: '/production/product-categories', label: 'Product Categories' },
+              { module: 'subAssemblies', page: 'subAssemblies', href: '/production/sub-assemblies', label: 'Sub Assemblies' },
+              { module: 'products', page: 'products', href: '/production/products', label: 'Products' },
+              { module: 'productions', page: 'productions', href: '/production/productions', label: 'Productions' }
+            ] },
+            { label: 'Warehouse', items: [
+              { module: 'packing', page: 'packedStock', href: '/warehouse/packing', label: 'Packed Stock' },
+              { module: 'packing', page: 'boxes', href: '/warehouse/boxes', label: 'Boxes' },
+              { module: 'dispatches', page: 'dispatches', href: '/warehouse/dispatches', label: 'Dispatches' }
+            ] },
+            { label: 'Purchasing', items: [
+              { module: 'vendors', page: 'vendors', href: '/purchasing/vendors', label: 'Vendors' },
+              { module: 'purchaseOrders', page: 'purchaseOrders', href: '/purchasing/purchase-orders', label: 'Purchase Orders' },
+              { module: 'vendorPayments', page: 'vendorPayments', href: '/purchasing/vendor-payments', label: 'Vendor Payments' }
+            ] }
+          ];
+        %>
 
-          <ul class="dropdown-menu">
-            <li>
-              <a
-                class="dropdown-item <%= (activePage === 'dashboard') ? 'active' : '' %>"
-                href="/"
-              >
-                Dashboard
-              </a>
-            </li>
-
-            <li>
-              <a
-                class="dropdown-item <%= (activePage === 'leads') ? 'active' : '' %>"
-                href="/leads"
-              >
-                Leads
-              </a>
-            </li>
-
-            <li>
-              <a
-                class="dropdown-item <%= (activePage === 'reports') ? 'active' : '' %>"
-                href="/reports"
-              >
-                Reports
-              </a>
-            </li>
-          </ul>
-        </li>
-
-        <!-- Orders Dropdown -->
-        <li class="nav-item dropdown">
-          <a
-            class="nav-link dropdown-toggle
-              <%= (activePage === 'orders') ? 'active' : '' %>"
-            href="#"
-            role="button"
-            data-bs-toggle="dropdown"
-          >
-            Orders
-          </a>
-
-          <ul class="dropdown-menu">
-            <li>
-              <a
-                class="dropdown-item <%= (activePage === 'orders') ? 'active' : '' %>"
-                href="/orders"
-              >
-                Marketplace Orders
-              </a>
-            </li>
-          </ul>
-        </li>
-
-        <% if (user && user.role === 'admin') { %>
-
-          <!-- Raw Materials Dropdown -->
+        <% if (user) { MENU.forEach(section => {
+          const items = section.items.filter(i => canSee(i.module, 'view'));
+          if (!items.length) return;
+          const sectionActive = items.some(i => i.page === activePage);
+        %>
           <li class="nav-item dropdown">
             <a
-              class="nav-link dropdown-toggle
-                <%= (activePage === 'spareParts' || activePage === 'sparePartCategories') ? 'active' : '' %>"
+              class="nav-link dropdown-toggle <%= sectionActive ? 'active' : '' %>"
               href="#"
               role="button"
               data-bs-toggle="dropdown"
             >
-              Raw Materials
+              <%= section.label %>
             </a>
 
             <ul class="dropdown-menu">
-              <li>
-                <a
-                  class="dropdown-item <%= (activePage === 'spareParts') ? 'active' : '' %>"
-                  href="/raw-materials/spare-parts"
-                >
-                  Spare Parts
-                </a>
-              </li>
-
-              <li>
-                <a
-                  class="dropdown-item <%= (activePage === 'sparePartCategories') ? 'active' : '' %>"
-                  href="/raw-materials/spare-part-categories"
-                >
-                  Spare Part Categories
-                </a>
-              </li>
+              <% items.forEach(i => { %>
+                <li>
+                  <a class="dropdown-item <%= activePage === i.page ? 'active' : '' %>" href="<%= i.href %>">
+                    <%= i.label %>
+                  </a>
+                </li>
+              <% }) %>
             </ul>
           </li>
+        <% }) } %>
 
-          <!-- Production Dropdown -->
-          <li class="nav-item dropdown">
-            <a
-              class="nav-link dropdown-toggle
-                <%= (activePage === 'productCategories' || activePage === 'subAssemblies' || activePage === 'products' || activePage === 'productions') ? 'active' : '' %>"
-              href="#"
-              role="button"
-              data-bs-toggle="dropdown"
-            >
-              Production
-            </a>
-
-            <ul class="dropdown-menu">
-              <li>
-                <a
-                  class="dropdown-item <%= (activePage === 'productCategories') ? 'active' : '' %>"
-                  href="/production/product-categories"
-                >
-                  Product Categories
-                </a>
-              </li>
-              <li>
-                <a
-                  class="dropdown-item <%= (activePage === 'subAssemblies') ? 'active' : '' %>"
-                  href="/production/sub-assemblies"
-                >
-                  Sub Assemblies
-                </a>
-              </li>
-              <li>
-                <a
-                  class="dropdown-item <%= (activePage === 'products') ? 'active' : '' %>"
-                  href="/production/products"
-                >
-                  Products
-                </a>
-              </li>
-              <li>
-                <a
-                  class="dropdown-item <%= (activePage === 'productions') ? 'active' : '' %>"
-                  href="/production/productions"
-                >
-                  Productions
-                </a>
-              </li>
-            </ul>
-          </li>
-
-          <!-- Warehouse Dropdown -->
-          <li class="nav-item dropdown">
-            <a
-              class="nav-link dropdown-toggle
-                <%= (activePage === 'packedStock' || activePage === 'boxes' || activePage === 'dispatches') ? 'active' : '' %>"
-              href="#"
-              role="button"
-              data-bs-toggle="dropdown"
-            >
-              Warehouse
-            </a>
-
-            <ul class="dropdown-menu">
-              <li>
-                <a
-                  class="dropdown-item <%= (activePage === 'packedStock') ? 'active' : '' %>"
-                  href="/warehouse/packing"
-                >
-                  Packed Stock
-                </a>
-              </li>
-              <li>
-                <a
-                  class="dropdown-item <%= (activePage === 'boxes') ? 'active' : '' %>"
-                  href="/warehouse/boxes"
-                >
-                  Boxes
-                </a>
-              </li>
-              <li>
-                <a
-                  class="dropdown-item <%= (activePage === 'dispatches') ? 'active' : '' %>"
-                  href="/warehouse/dispatches"
-                >
-                  Dispatches
-                </a>
-              </li>
-            </ul>
-          </li>
-
-          <!-- Purchasing Dropdown -->
-          <li class="nav-item dropdown">
-            <a
-              class="nav-link dropdown-toggle
-                <%= (activePage === 'vendors' || activePage === 'purchaseOrders' || activePage === 'vendorPayments') ? 'active' : '' %>"
-              href="#"
-              role="button"
-              data-bs-toggle="dropdown"
-            >
-              Purchasing
-            </a>
-
-            <ul class="dropdown-menu">
-              <li>
-                <a
-                  class="dropdown-item <%= (activePage === 'vendors') ? 'active' : '' %>"
-                  href="/purchasing/vendors"
-                >
-                  Vendors
-                </a>
-              </li>
-
-              <li>
-                <a
-                  class="dropdown-item <%= (activePage === 'purchaseOrders') ? 'active' : '' %>"
-                  href="/purchasing/purchase-orders"
-                >
-                  Purchase Orders
-                </a>
-              </li>
-              <li>
-                <a
-                  class="dropdown-item <%= (activePage === 'vendorPayments') ? 'active' : '' %>"
-                  href="/purchasing/vendor-payments"
-                >
-                  Vendor Payments
-                </a>
-              </li>
-            </ul>
-          </li>
-
+        <% if (typeof isSuperAdmin !== 'undefined' && isSuperAdmin) { %>
           <!-- Users -->
           <li class="nav-item">
             <a
@@ -325,7 +158,6 @@
               Users
             </a>
           </li>
-
         <% } %>
 
         <!-- Profile Dropdown -->
@@ -338,13 +170,13 @@
               data-bs-toggle="dropdown"
             >
               <i class="bi bi-person-circle me-1"></i>
-              <span><%= user.fullName %> (<%= user.role %>)</span>
+              <span><%= user.fullName %></span>
             </a>
 
             <ul class="dropdown-menu dropdown-menu-end">
               <li>
                 <span class="dropdown-item-text">
-                  Signed in as <strong><%= user.username %></strong>
+                  Signed in as <strong><%= user.username %></strong><%= (typeof isSuperAdmin !== 'undefined' && isSuperAdmin) ? ' (Super Admin)' : '' %>
                 </span>
               </li>
 

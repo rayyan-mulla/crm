@@ -1,17 +1,17 @@
 const express = require('express');
 const router = express.Router();
 const productionController = require('../controllers/productionController');
-const { isAdmin } = require('../middlewares/auth'); // assuming your auth setup name
+const { isLoggedIn, can } = require('../middlewares/auth');
 
-router.get('/', isAdmin, productionController.index);
-router.get('/new', isAdmin, productionController.renderForm);
-router.post('/', isAdmin, productionController.saveProduction);
+const M = 'productions';
+router.use(isLoggedIn);
 
-router.get('/:id', productionController.view);
-
-router.get('/:id/edit', productionController.editForm);
-router.post('/:id', productionController.update);
-
-router.post('/:id/delete', productionController.delete);
+router.get('/', can(M, 'view'), productionController.index);
+router.get('/new', can(M, 'create'), productionController.renderForm);
+router.post('/', can(M, 'create'), productionController.saveProduction);
+router.get('/:id', can(M, 'view'), productionController.view);
+router.get('/:id/edit', can(M, 'edit'), productionController.editForm);
+router.post('/:id', can(M, 'edit'), productionController.update);
+router.post('/:id/delete', can(M, 'delete'), productionController.delete);
 
 module.exports = router;

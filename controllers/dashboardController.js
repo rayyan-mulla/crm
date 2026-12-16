@@ -110,8 +110,9 @@ exports.getDashboard = async (req, res) => {
       return counts;
     };
 
-    // ================== ADMIN ==================
-    if (user.role === 'admin') {
+    // ================== TEAM VIEW (all users' leads) ==================
+    const teamView = req.can('dashboard', 'team');
+    if (teamView) {
       const allLeads = await Lead.find(leadQueryCondition)
         .populate('assignedTo', 'fullName')
         .populate('normalizedRequirements.item')

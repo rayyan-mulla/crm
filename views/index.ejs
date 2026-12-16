@@ -264,7 +264,7 @@
   </div>
 
   <!-- User Performance -->
-  <% if (user.role === 'admin') { %>
+  <% if (can('dashboard', 'team')) { %>
     <div class="card shadow-sm mb-4">
       <div class="card-body">
         <h5>User Performance</h5>
@@ -274,7 +274,6 @@
             <thead class="table-light">
               <tr>
                 <th>Name</th>
-                <th>Role</th>
                 <th>Total Leads</th>
                 <th class="text-primary">New</th>
                 <th class="text-warning">In Progress</th>
@@ -289,7 +288,6 @@
               <% users.forEach(u => { %>
                 <tr>
                   <td><%= u.fullName %></td>
-                  <td><%= u.role %></td>
                   <td><%= u.totalLeads || 0 %></td>
                   <td class="text-primary"><%= u.newLeads || 0 %></td>
                   <td class="text-warning"><%= u.inProgressLeads || 0 %></td>

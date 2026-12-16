@@ -7,7 +7,10 @@ const UserSchema = new mongoose.Schema({
   username: { type: String, required: true, unique: true, lowercase: true, trim: true },
   email: { type: String, lowercase: true, trim: true },
   password: { type: String, required: true },
+  // Kept for older data; access is controlled by `permissions` (the "admin" username is the Super Admin)
   role: { type: String, enum: ['admin', 'user'], default: 'user' },
+  // Module-wise access: { leads: ['view', 'create', ...], ... } (see utils/permissions.js)
+  permissions: { type: Map, of: [String] },
   createdAt: { type: Date, default: Date.now }
 });
 

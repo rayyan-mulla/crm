@@ -42,7 +42,7 @@
       >
         ← <%= owner.backLabel %>
       </a>
-      <% if (canCreateOrEditPI && owner.documentsAllowed) { %>
+      <% if (canCreateOrEditPI && owner.documentsAllowed && can('pis', 'create')) { %>
         <a href="<%= owner.basePath %>/pi/create" class="btn btn-danger">
           + Generate PI
         </a>
@@ -84,7 +84,7 @@
             <tbody>
               <% piHistory.forEach(pi => { 
                 const isDeleted = pi.status === 'DELETED';
-                const isAdmin = user.role === 'admin';
+                const canDeletePi = can('pis', 'delete');
               %>
 
                 <tr class="<%= isDeleted ? 'text-muted' : '' %>">
@@ -150,15 +150,17 @@
                       </a>
                       
                        <!-- Invoices -->
-                      <a
-                        href="<%= owner.basePath %>/pi/<%= pi._id %>/invoices"
-                        class="btn btn-sm btn-outline-purple"
-                      >
-                        Invoices
-                      </a>
+                      <% if (can('invoices', 'view')) { %>
+                        <a
+                          href="<%= owner.basePath %>/pi/<%= pi._id %>/invoices"
+                          class="btn btn-sm btn-outline-purple"
+                        >
+                          Invoices
+                        </a>
+                      <% } %>
 
                       <!-- Edit -->
-                      <% if (!isDeleted && canCreateOrEditPI) { %>
+                      <% if (!isDeleted && canCreateOrEditPI && can('pis', 'edit')) { %>
                         <a
                           href="<%= owner.basePath %>/pi/<%= pi._id %>/edit"
                           class="btn btn-sm btn-outline-primary"
@@ -168,7 +170,7 @@
                       <% } %>
 
                       <!-- Delete -->
-                      <% if (!isDeleted && isAdmin) { %>
+                      <% if (!isDeleted && canDeletePi) { %>
                         <button
                           type="button"
                           class="btn btn-sm btn-outline-danger"

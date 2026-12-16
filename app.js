@@ -47,6 +47,7 @@ app.use(session({
   }
 }));
 app.use(flash());
+app.use(require('./middlewares/auth').loadCurrentUser);
 
 // --- View Engine ---
 app.set('views', path.join(__dirname, 'views'));
@@ -72,6 +73,11 @@ const subAssemblyRoutes = require('./routes/subAssemblies');
 const productionRoutes = require('./routes/productions');
 const ordersRouter = require('./routes/orders');
 const warehouseRouter = require('./routes/warehouse');
+
+// Signed in but no module access at all
+app.get('/no-access', require('./middlewares/auth').isLoggedIn, (req, res) => {
+  res.status(403).render('forbidden', { user: req.session.user, activePage: '', message: "Your account doesn't have access to any module yet.", homeUrl: '/no-access' });
+});
 
 app.use('/', indexRouter);
 app.use('/leads', leadsRouter);
@@ -102,6 +108,12 @@ app.use('/warehouse', warehouseRouter);
     console.log("🌱 seedAdmin finished");
   } catch (err) {
     console.warn("⚠️ seedAdmin failed:", err.message);
+  }
+
+  try {
+    await require('./utils/migratePermissions')();
+  } catch (err) {
+    console.warn("⚠️ Permission migration failed:", err.message);
   }
 
   try {

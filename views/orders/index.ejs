@@ -60,7 +60,7 @@
 <%- include('../partials/navbar', { user, activePage }) %>
 
 <%
-  const isAdmin = user && user.role === 'admin';
+  const canDeleteOrder = can('orders', 'delete');
   const q = (key) => {
     const value = Array.isArray(query[key]) ? query[key][0] : query[key];
     return value === undefined || value === null ? '' : String(value);
@@ -82,9 +82,11 @@
   <!-- HEADER -->
   <div class="d-flex justify-content-between align-items-center mb-4">
     <h3>Marketplace Orders</h3>
-    <a href="/orders/new" class="btn btn-outline-primary">
-      + Add Order
-    </a>
+    <% if (can('orders', 'create')) { %>
+      <a href="/orders/new" class="btn btn-outline-primary">
+        + Add Order
+      </a>
+    <% } %>
   </div>
 
   <!-- MESSAGES -->
@@ -229,7 +231,7 @@
                 const closed = o.status === 'CANCELLED' || o.status === 'RETURNED';
                 // Amazon/Flipkart issue their own GST invoice; PIs/invoices are only created for Shopify
                 const noDocuments = INTERNAL_CHANNELS.includes(o.channel);
-                const canCreatePi = !noDocuments && !unmapped && !closed && (o.items || []).length > 0;
+                const canCreatePi = can('pis', 'create') && !noDocuments && !unmapped && !closed && (o.items || []).length > 0;
                 const createTitle = closed ? 'Order is ' + STATUS_LABELS[o.status].toLowerCase()
                   : unmapped ? 'Edit the order and select a product for every item' : 'Generate Proforma Invoice';
                 const overdue = o.dispatchBy && !['SHIPPED', 'DELIVERED', 'CANCELLED', 'RETURNED'].includes(o.status) && new Date(o.dispatchBy) < new Date();
@@ -277,26 +279,28 @@
                       View
                     </a>
 
-                    <% if (!noDocuments) { %>
+                    <% if (!noDocuments && can('pis', 'create')) { %>
                       <!-- CREATE PI -->
                       <a href="/orders/<%= o._id %>/pi/create" class="btn btn-sm btn-outline-purple <%= canCreatePi ? '' : 'disabled' %>" title="<%= createTitle %>">
                         Create PI
                       </a>
                     <% } %>
 
-                    <% if (!noDocuments || c.pis) { %>
+                    <% if (can('pis', 'view') && (!noDocuments || c.pis)) { %>
                       <!-- PI HISTORY -->
                       <a href="/orders/<%= o._id %>/pi" class="btn btn-sm btn-outline-success <%= c.pis ? '' : 'disabled' %>" title="<%= c.pis ? 'View Proforma Invoices' : 'No PI created yet' %>">
                         PIs
                       </a>
                     <% } %>
 
-                    <!-- EDIT -->
-                    <a href="/orders/<%= o._id %>/edit" class="btn btn-sm btn-outline-primary" title="Edit Order">
-                      Edit
-                    </a>
+                    <% if (can('orders', 'edit')) { %>
+                      <!-- EDIT -->
+                      <a href="/orders/<%= o._id %>/edit" class="btn btn-sm btn-outline-primary" title="Edit Order">
+                        Edit
+                      </a>
+                    <% } %>
 
-                    <% if (isAdmin) { %>
+                    <% if (canDeleteOrder) { %>
                       <!-- DELETE -->
                       <button type="button" class="btn btn-sm btn-outline-danger <%= c.pis ? 'disabled' : '' %>" <%= c.pis ? 'disabled' : '' %>
                         data-bs-toggle="modal" data-bs-target="#deleteModal" data-id="<%= o._id %>" data-name="<%= CHANNEL_LABELS[o.channel] %> #<%= o.externalOrderId %>"

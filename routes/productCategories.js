@@ -1,22 +1,16 @@
 const express = require('express');
 const router = express.Router();
 const controller = require('../controllers/productCategoryController');
-const { isAdmin } = require('../middlewares/auth');
+const { isLoggedIn, can } = require('../middlewares/auth');
 
-router.use(isAdmin);
+const M = 'productCategories';
+router.use(isLoggedIn);
 
-// List
-router.get('/', controller.index);
-
-// New
-router.get('/new', controller.newForm);
-router.post('/', controller.create);
-
-// Edit
-router.get('/:id/edit', controller.editForm);
-router.post('/:id', controller.update);
-
-// Delete
-router.post('/:id/delete', controller.destroy);
+router.get('/', can(M, 'view'), controller.index);
+router.get('/new', can(M, 'create'), controller.newForm);
+router.post('/', can(M, 'create'), controller.create);
+router.get('/:id/edit', can(M, 'edit'), controller.editForm);
+router.post('/:id', can(M, 'edit'), controller.update);
+router.post('/:id/delete', can(M, 'delete'), controller.destroy);
 
 module.exports = router;

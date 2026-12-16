@@ -547,13 +547,13 @@
       <div class="card shadow-sm">
         <div class="card-body">
           <h6 class="fw-bold mb-3">Assign Lead</h6>
-          <% if (lead.canEdit) { %>
+          <% if (can('leads', 'assign')) { %>
             <form action="/leads/<%= lead._id %>/assign" method="post" class="d-flex">
               <select name="userId" class="form-select me-2">
                 <option value="">-- Assign User --</option>
                 <% assignableUsers.forEach(u => { %>
                   <option value="<%= u._id %>" <%= lead.assignedTo && lead.assignedTo._id.toString() === u._id.toString() ? 'selected' : '' %>>
-                    <%= u.fullName %> (<%= u.role %>)
+                    <%= u.fullName %>
                   </option>
                 <% }) %>
               </select>
@@ -577,7 +577,7 @@
                 <% 
                   const adminStatuses = ["New","Assigned","In Progress","Deal Drop", "Deal Making", "Deal Done"];
                   const userStatuses = ["In Progress","Deal Drop", "Deal Making", "Deal Done"];
-                  const statuses = user.role === 'admin' ? adminStatuses : userStatuses;
+                  const statuses = can('leads', 'assign') ? adminStatuses : userStatuses;
                 %>
 
                 <% statuses.forEach(s => { %>

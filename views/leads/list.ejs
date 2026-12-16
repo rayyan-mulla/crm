@@ -78,8 +78,10 @@
     <h3 class="mb-2 mb-md-0">Leads</h3>
 
     <div class="d-flex flex-wrap justify-content-start justify-content-md-end gap-2 w-100 w-md-auto">
-      <a href="/leads/create" class="btn btn-outline-primary flex-fill flex-md-grow-0">Add Lead</a>
-      <% if (user && user.role === 'admin') { %>
+      <% if (can('leads', 'create')) { %>
+        <a href="/leads/create" class="btn btn-outline-primary flex-fill flex-md-grow-0">Add Lead</a>
+      <% } %>
+      <% if (can('leads', 'import')) { %>
         <a href="/leads/import/google" class="btn btn-outline-success flex-fill flex-md-grow-0">Import Google Sheet</a>
         <button type="button" class="btn btn-outline-warning flex-fill flex-md-grow-0" data-bs-toggle="modal" data-bs-target="#uploadExcelModal">
           Upload from Excel
@@ -262,18 +264,23 @@
       </select>
     </form>
 
-    <% if (user && user.role === 'admin') { %>
-    <!-- Right: bulk selection info + buttons (admin only) -->
+    <% const canBulk = can('leads', 'assign') || can('leads', 'delete'); %>
+    <% if (canBulk) { %>
+    <!-- Right: bulk selection info + buttons -->
     <div class="d-flex align-items-center gap-2 ms-md-auto">
       <div class="small text-muted mb-0">
         Selected: <span id="selectedCount">0</span>
       </div>
-      <button class="btn btn-outline-success btn-sm" id="openBulkAssignBtn" data-bs-toggle="modal" data-bs-target="#bulkAssignModal" disabled>
-        Assign Selected
-      </button>
-      <button class="btn btn-outline-danger btn-sm" id="openBulkDeleteBtn" data-bs-toggle="modal" data-bs-target="#bulkDeleteModal" disabled>
-        Delete Selected
-      </button>
+      <% if (can('leads', 'assign')) { %>
+        <button class="btn btn-outline-success btn-sm" id="openBulkAssignBtn" data-bs-toggle="modal" data-bs-target="#bulkAssignModal" disabled>
+          Assign Selected
+        </button>
+      <% } %>
+      <% if (can('leads', 'delete')) { %>
+        <button class="btn btn-outline-danger btn-sm" id="openBulkDeleteBtn" data-bs-toggle="modal" data-bs-target="#bulkDeleteModal" disabled>
+          Delete Selected
+        </button>
+      <% } %>
     </div>
     <% } %>
   </div>
@@ -286,7 +293,7 @@
           <table class="table table-sm table-hover align-middle">
             <thead class="table-light">
               <tr>
-                <% if (user && user.role === 'admin') { %>
+                <% if (canBulk) { %>
                   <th class="row-select-col">
                     <input class="form-check-input" type="checkbox" id="selectAll">
                   </th>
@@ -306,7 +313,7 @@
             <tbody>
               <% leads.forEach((l,i) => { %>
                 <tr>
-                  <% if (user && user.role === 'admin') { %>
+                  <% if (canBulk) { %>
                     <td>
                       <input class="form-check-input lead-checkbox" type="checkbox" value="<%= l._id %>">
                     </td>
@@ -336,7 +343,7 @@
                   <td class="text-end">
                     <div class="d-flex gap-1 flex-nowrap justify-content-end">
                       <a href="/leads/<%= l._id %>" class="btn btn-sm btn-outline-primary">View</a>
-                      <% if (user && user.role === 'admin') { %>
+                      <% if (can('leads', 'assign')) { %>
                         <button type="button" 
                                 class="btn btn-sm btn-outline-success" 
                                 data-bs-toggle="modal" 
@@ -344,6 +351,8 @@
                                 data-lead-id="<%= l._id %>">
                           Assign
                         </button>
+                      <% } %>
+                      <% if (can('leads', 'delete')) { %>
                         <button type="button" 
                                 class="btn btn-sm btn-outline-danger" 
                                 data-bs-toggle="modal" 
@@ -469,7 +478,7 @@
             <select class="form-select" id="userId" name="userId" required>
               <option value="">-- Select User --</option>
               <% if (users) { users.forEach(u => { %>
-                <option value="<%= u._id %>"><%= u.fullName %> (<%= u.role %>)</option>
+                <option value="<%= u._id %>"><%= u.fullName %></option>
               <% }) } %>
             </select>
           </div>
@@ -498,7 +507,7 @@
             <select class="form-select" id="bulkUserId" name="userId" required>
               <option value="">-- Select User --</option>
               <% if (users) { users.forEach(u => { %>
-                <option value="<%= u._id %>"><%= u.fullName %> (<%= u.role %>)</option>
+                <option value="<%= u._id %>"><%= u.fullName %></option>
               <% }) } %>
             </select>
           </div>

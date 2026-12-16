@@ -2,10 +2,10 @@ const express = require('express');
 const router = express.Router();
 
 const taxInvoiceController = require('../controllers/taxInvoiceController');
-const { isLoggedIn, isAdmin } = require('../middlewares/auth');
+const { can } = require('../middlewares/auth');
 
-router.get('/:id/pdf', isLoggedIn, taxInvoiceController.downloadPdf);
+router.get('/:id/pdf', can('invoices', 'view'), taxInvoiceController.downloadPdf);
 
-router.post('/:id/delete', isAdmin, taxInvoiceController.deleteInvoice);
+router.post('/:id/delete', can('invoices', 'delete'), taxInvoiceController.deleteInvoice);
 
 module.exports = router;

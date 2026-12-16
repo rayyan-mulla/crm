@@ -1,115 +1,220 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Users - MyCRM</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
-  </head>
-  <body>
-    <%- include('partials/navbar', { user, activePage }) %>
-    <div class="container py-5">
-      <div class="d-flex justify-content-between align-items-center mb-4">
-        <h3>User Management</h3>
-        <a href="/auth/register" class="btn btn-primary">+ Create User</a>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Users - Olive Chairs ERP</title>
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+
+  <style>
+    .sticky-actions { position: sticky; top: 0; z-index: 1020; background: #fff; padding: .5rem 0; }
+    .sticky-pagination { position: sticky; bottom: 0; z-index: 1010; background: #fff; padding: .5rem 0; }
+    .access-list { max-width: 360px; }
+  </style>
+</head>
+
+<body>
+<%- include('partials/navbar', { user, activePage }) %>
+
+<%
+  const q = (key) => {
+    const value = Array.isArray(query[key]) ? query[key][0] : query[key];
+    return value === undefined || value === null ? '' : String(value);
+  };
+  const filterKeys = ['search', 'access', 'module'];
+  const buildQuery = (pageNum) => {
+    const params = new URLSearchParams({ page: pageNum, limit });
+    filterKeys.forEach(k => { if (q(k)) params.set(k, q(k)); });
+    return '?' + params.toString();
+  };
+  const fromRow = total ? (page - 1) * limit + 1 : 0;
+  const toRow = Math.min(total, page * limit);
+  const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Kolkata' }) : '-';
+%>
+
+<div class="container py-5">
+
+  <!-- HEADER -->
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <h3>Users</h3>
+    <a href="/auth/register" class="btn btn-outline-primary">
+      + Add User
+    </a>
+  </div>
+
+  <% if (q('success')) { %>
+    <div class="alert alert-success alert-dismissible fade show">
+      <%= q('success') %>
+      <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+  <% } %>
+  <% if (q('error')) { %>
+    <div class="alert alert-danger alert-dismissible fade show">
+      <%= q('error') %>
+      <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+  <% } %>
+
+  <!-- FILTERS -->
+  <form class="mb-3" method="get" action="/users">
+    <input type="hidden" name="limit" value="<%= limit %>">
+    <div class="row g-2">
+      <div class="col-12 col-md-4">
+        <input name="search" class="form-control form-control-sm" placeholder="Search name / username / email" value="<%= q('search') %>">
       </div>
-
-      <div class="card shadow-sm">
-        <div class="card-body">
-          <% if (users && users.length > 0) { %>
-            <div class="table-responsive">
-              <table class="table table-sm table-hover align-middle">
-                <thead class="table-light">
-                  <tr>
-                    <th style="width: 40px;">#</th>
-                    <th style="max-width: 150px;">Full Name</th>
-                    <th style="max-width: 120px;">Username</th>
-                    <th style="max-width: 180px;">Email</th>
-                    <th style="width: 100px;">Role</th>
-                    <th style="width: 120px;">Created At</th>
-                    <th style="width: 140px;" class="text-end">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <% users.forEach((user, index) => { %>
-                    <tr>
-                      <td><%= index + 1 %></td>
-                      <td class="text-truncate" style="max-width:150px;" title="<%= user.fullName %>"><%= user.fullName %></td>
-                      <td class="text-truncate" style="max-width:120px;" title="<%= user.username %>"><%= user.username %></td>
-                      <td class="text-truncate" style="max-width:180px;" title="<%= user.email %>"><%= user.email %></td>
-                      <td><span class="badge <%= user.role === 'admin' ? 'bg-success' : 'bg-secondary' %>"><%= user.role %></span></td>
-                      <td class="text-nowrap">
-                        <%= new Date(user.createdAt).toLocaleDateString('en-IN',{
-                          day: '2-digit',
-                          month: '2-digit',
-                          year: 'numeric'
-                        }) %>
-                      </td>
-                      <td>
-                        <div class="d-flex gap-1 flex-nowrap justify-content-end">
-                          <a href="/users/<%= user._id %>/edit" class="btn btn-sm btn-outline-primary">Edit</a>
-                          <form action="/users/<%= user._id %>/delete" method="POST">
-                            <button 
-                                type="button" 
-                                class="btn btn-sm btn-outline-danger" 
-                                data-bs-toggle="modal" 
-                                data-bs-target="#deleteModal" 
-                                data-user-id="<%= user._id %>"
-                                data-username="<%= user.username %>">
-                                Delete
-                            </button>
-                          </form>
-                        </div>
-                      </td>
-                    </tr>
-                  <% }) %>
-                </tbody>
-              </table>
-            </div>
-          <% } else { %>
-            <p class="text-muted text-center mb-0">No users found.</p>
-          <% } %>
-        </div>
+      <div class="col-6 col-md-3">
+        <select name="access" class="form-select form-select-sm">
+          <option value="">All Users</option>
+          <% Object.entries(accessFilters).forEach(([value, label]) => { %>
+            <option value="<%= value %>" <%= q('access') === value ? 'selected' : '' %>><%= label %></option>
+          <% }) %>
+        </select>
+      </div>
+      <div class="col-6 col-md-3">
+        <select name="module" class="form-select form-select-sm">
+          <option value="">Any Module</option>
+          <% moduleOptions.forEach(m => { %>
+            <option value="<%= m.key %>" <%= q('module') === m.key ? 'selected' : '' %>><%= m.label %></option>
+          <% }) %>
+        </select>
+      </div>
+      <div class="col-12 col-md-2">
+        <button type="submit" class="btn btn-sm btn-primary w-100">Filter</button>
       </div>
     </div>
+  </form>
 
-    <!-- Delete Confirmation Modal -->
-    <div class="modal fade" id="deleteModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-        <form id="deleteForm" method="POST">
-            <div class="modal-header">
-            <h5 class="modal-title">Confirm Delete</h5>
-            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body">
-            <p>Are you sure you want to delete <strong id="deleteUsername"></strong>?</p>
-            </div>
-            <div class="modal-footer">
-            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-            <button type="submit" class="btn btn-danger">Yes, Delete</button>
-            </div>
-        </form>
+  <!-- PER PAGE + RESULT COUNT -->
+  <div class="sticky-actions d-flex justify-content-between align-items-center mb-2">
+    <form class="d-flex align-items-center gap-2 mb-0" method="get" action="/users">
+      <span class="small">Per page</span>
+      <% filterKeys.forEach(k => { if (q(k)) { %>
+        <input type="hidden" name="<%= k %>" value="<%= q(k) %>">
+      <% } }) %>
+      <input type="hidden" name="page" value="1">
+      <select name="limit" class="form-select form-select-sm" style="width:auto;min-width:80px" onchange="this.form.submit()">
+        <% [10, 25, 50, 100].forEach(n => { %>
+          <option value="<%= n %>" <%= +limit === n ? 'selected' : '' %>><%= n %></option>
+        <% }) %>
+      </select>
+    </form>
+    <div class="small text-muted">
+      Showing <strong><%= fromRow %>–<%= toRow %></strong> of <strong><%= total %></strong> user(s)
+    </div>
+  </div>
+
+  <div class="card shadow-sm">
+    <div class="card-body">
+      <% if (users.length) { %>
+        <div class="table-responsive">
+          <table class="table table-sm table-hover align-middle">
+            <thead class="table-light">
+              <tr>
+                <th>#</th>
+                <th>User</th>
+                <th>Email</th>
+                <th>Access</th>
+                <th>Created At</th>
+                <th class="text-end">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% users.forEach((u, index) => { %>
+                <tr>
+                  <td><%= (page - 1) * limit + index + 1 %></td>
+                  <td>
+                    <div class="fw-semibold"><%= u.fullName %></div>
+                    <div class="small text-muted"><%= u.username %></div>
+                  </td>
+                  <td><%= u.email || '-' %></td>
+                  <td>
+                    <% if (u.isSuperAdmin) { %>
+                      <span class="badge bg-success">Super Admin</span>
+                      <div class="small text-muted">Full access &amp; user management</div>
+                    <% } else if (!u.moduleLabels.length) { %>
+                      <span class="badge bg-light text-muted border">No Access</span>
+                    <% } else { %>
+                      <span class="badge bg-primary"><%= u.moduleLabels.length %> module<%= u.moduleLabels.length === 1 ? '' : 's' %></span>
+                      <div class="small text-muted text-truncate access-list" title="<%= u.moduleLabels.join(', ') %>"><%= u.moduleLabels.join(', ') %></div>
+                    <% } %>
+                  </td>
+                  <td class="text-nowrap"><%= fmtDate(u.createdAt) %></td>
+                  <td class="text-end text-nowrap">
+                    <!-- EDIT -->
+                    <a href="/users/<%= u._id %>/edit" class="btn btn-sm btn-outline-primary" title="Edit User">
+                      Edit
+                    </a>
+
+                    <!-- DELETE -->
+                    <button type="button" class="btn btn-sm btn-outline-danger <%= u.isSuperAdmin ? 'disabled' : '' %>"
+                      <% if (u.isSuperAdmin) { %>disabled title="The Super Admin can't be deleted"<% } else { %>title="Delete User"<% } %>
+                      data-bs-toggle="modal" data-bs-target="#deleteModal" data-id="<%= u._id %>" data-name="<%= u.fullName %> (<%= u.username %>)">
+                      Delete
+                    </button>
+                  </td>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
         </div>
+
+        <!-- PAGINATION -->
+        <div class="sticky-pagination mt-2">
+          <nav>
+            <ul class="pagination justify-content-center flex-nowrap">
+              <li class="page-item <%= page === 1 ? 'disabled' : '' %>">
+                <a class="page-link" href="<%= buildQuery(Math.max(1, page - 1)) %>">&laquo;</a>
+              </li>
+              <% for (let p = Math.max(1, page - 2); p <= Math.min(totalPages, page + 2); p++) { %>
+                <li class="page-item <%= p === page ? 'active' : '' %>">
+                  <a class="page-link" href="<%= buildQuery(p) %>"><%= p %></a>
+                </li>
+              <% } %>
+              <li class="page-item <%= page === totalPages ? 'disabled' : '' %>">
+                <a class="page-link" href="<%= buildQuery(Math.min(totalPages, page + 1)) %>">&raquo;</a>
+              </li>
+            </ul>
+          </nav>
+        </div>
+      <% } else { %>
+        <p class="text-muted text-center mb-0 py-3">No users found<%= filterKeys.some(k => q(k)) ? ' for the selected filters' : '' %>.</p>
+      <% } %>
     </div>
+  </div>
+
+</div>
+
+<!-- DELETE MODAL -->
+<div class="modal fade" id="deleteModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <form id="deleteForm" method="POST">
+        <div class="modal-header">
+          <h5 class="modal-title">Confirm Delete User</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <p class="mb-0">Are you sure you want to delete user <strong id="deleteName"></strong>? They will be signed out and can no longer log in.</p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-danger">Yes, Delete</button>
+        </div>
+      </form>
     </div>
+  </div>
+</div>
 
-    <script>
-        const deleteModal = document.getElementById('deleteModal');
-        const deleteForm = document.getElementById('deleteForm');
-        const deleteUsername = document.getElementById('deleteUsername');
+<script>
+  document.getElementById('deleteModal').addEventListener('show.bs.modal', event => {
+    const button = event.relatedTarget;
+    document.getElementById('deleteForm').action = `/users/${button.getAttribute('data-id')}/delete`;
+    document.getElementById('deleteName').textContent = button.getAttribute('data-name');
+  });
+</script>
 
-        deleteModal.addEventListener('show.bs.modal', event => {
-            const button = event.relatedTarget;
-            const userId = button.getAttribute('data-user-id');
-            const username = button.getAttribute('data-username');
-
-            deleteForm.action = `/users/${userId}/delete`; // update form action
-            deleteUsername.textContent = username; // show username inside modal
-        });
-    </script>
-
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
-  </body>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+</body>
 </html>

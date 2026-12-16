@@ -4,6 +4,7 @@
 const mongoose = require('mongoose');
 const Lead = require('../models/Lead');
 const MarketplaceOrder = require('../models/MarketplaceOrder');
+const { userCan } = require('./permissions');
 
 const CHANNEL_LABELS = { AMAZON: 'Amazon', FLIPKART: 'Flipkart', SHOPIFY: 'Shopify', DIRECT: 'Direct' };
 
@@ -35,7 +36,8 @@ function orderOwner(order, user) {
 }
 
 function leadOwner(lead, user) {
-  const isAdmin = user?.role === 'admin';
+  // "Work on all leads" lets a user handle leads assigned to anyone
+  const allLeads = userCan(user, 'leads', 'all');
   const isAssigned = !!(lead.assignedTo && user?.id && String(lead.assignedTo) === String(user.id));
   return {
     kind: 'lead',
@@ -51,7 +53,7 @@ function leadOwner(lead, user) {
     channelLabel: 'Direct',
     isInternal: false,
     documentsAllowed: true,
-    canEdit: isAdmin || isAssigned,
+    canEdit: allLeads || isAssigned,
     query: { lead: lead._id }
   };
 }
@@ -61,7 +63,7 @@ function leadOwner(lead, user) {
  * Returns null when the id is invalid or the record doesn't exist.
  */
 async function resolveOwner(req, { leadPopulate } = {}) {
-  const user = req.session?.user;
+  const user = req.currentUser || req.session?.user;
 
   if (req.params.orderId) {
     if (!mongoose.isValidObjectId(req.params.orderId)) return null;
