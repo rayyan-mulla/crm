@@ -44,6 +44,8 @@ const MarketplaceOrderSchema = new mongoose.Schema({
   status: { type: String, enum: ORDER_STATUSES, default: 'NEW', index: true },
   paymentMethod: { type: String, enum: PAYMENT_METHODS, default: 'PREPAID' },
   fulfillment: { type: String, trim: true },
+  // Amazon/Flipkart issue the buyer's GST invoice; keep its number for reference (we don't create PIs/invoices for them)
+  marketplaceInvoiceNo: { type: String, trim: true },
   courier: { type: String, trim: true },
   trackingId: { type: String, trim: true },
 

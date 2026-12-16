@@ -42,7 +42,7 @@
       >
         ← <%= owner.backLabel %>
       </a>
-      <% if (canCreateOrEditPI) { %>
+      <% if (canCreateOrEditPI && owner.documentsAllowed) { %>
         <a href="<%= owner.basePath %>/pi/create" class="btn btn-danger">
           + Generate PI
         </a>

@@ -218,7 +218,7 @@
                 <th>Dispatch By</th>
                 <th class="text-end">Total</th>
                 <th>Status</th>
-                <th>PI / Invoice</th>
+                <th>Invoice</th>
                 <th class="text-end">Actions</th>
               </tr>
             </thead>
@@ -227,7 +227,9 @@
                 const c = counts[o._id] || { pis: 0, invoices: 0 };
                 const unmapped = (o.items || []).some(i => !i.product);
                 const closed = o.status === 'CANCELLED' || o.status === 'RETURNED';
-                const canCreatePi = !unmapped && !closed && (o.items || []).length > 0;
+                // Amazon/Flipkart issue their own GST invoice; PIs/invoices are only created for Shopify
+                const noDocuments = INTERNAL_CHANNELS.includes(o.channel);
+                const canCreatePi = !noDocuments && !unmapped && !closed && (o.items || []).length > 0;
                 const createTitle = closed ? 'Order is ' + STATUS_LABELS[o.status].toLowerCase()
                   : unmapped ? 'Edit the order and select a product for every item' : 'Generate Proforma Invoice';
                 const overdue = o.dispatchBy && !['SHIPPED', 'DELIVERED', 'CANCELLED', 'RETURNED'].includes(o.status) && new Date(o.dispatchBy) < new Date();
@@ -260,8 +262,13 @@
                   <td class="text-end"><%= money(o.orderTotal) %></td>
                   <td><span class="badge <%= STATUS_BADGES[o.status] || 'bg-secondary' %>"><%= STATUS_LABELS[o.status] || o.status %></span></td>
                   <td>
-                    <span class="badge <%= c.pis ? 'bg-success' : 'bg-light text-muted border' %>">PI <%= c.pis %></span>
-                    <span class="badge <%= c.invoices ? 'bg-success' : 'bg-light text-muted border' %>">INV <%= c.invoices %></span>
+                    <% if (noDocuments) { %>
+                      <div class="small text-muted"><%= CHANNEL_LABELS[o.channel] %> invoice</div>
+                      <div class="small text-break"><%= o.marketplaceInvoiceNo || '-' %></div>
+                    <% } else { %>
+                      <span class="badge <%= c.pis ? 'bg-success' : 'bg-light text-muted border' %>">PI <%= c.pis %></span>
+                      <span class="badge <%= c.invoices ? 'bg-success' : 'bg-light text-muted border' %>">INV <%= c.invoices %></span>
+                    <% } %>
                   </td>
                   <!-- ACTIONS -->
                   <td class="text-end text-nowrap">
@@ -270,15 +277,19 @@
                       View
                     </a>
 
-                    <!-- CREATE PI -->
-                    <a href="/orders/<%= o._id %>/pi/create" class="btn btn-sm btn-outline-purple <%= canCreatePi ? '' : 'disabled' %>" title="<%= createTitle %>">
-                      Create PI
-                    </a>
+                    <% if (!noDocuments) { %>
+                      <!-- CREATE PI -->
+                      <a href="/orders/<%= o._id %>/pi/create" class="btn btn-sm btn-outline-purple <%= canCreatePi ? '' : 'disabled' %>" title="<%= createTitle %>">
+                        Create PI
+                      </a>
+                    <% } %>
 
-                    <!-- PI HISTORY -->
-                    <a href="/orders/<%= o._id %>/pi" class="btn btn-sm btn-outline-success <%= c.pis ? '' : 'disabled' %>" title="<%= c.pis ? 'View Proforma Invoices' : 'No PI created yet' %>">
-                      PIs
-                    </a>
+                    <% if (!noDocuments || c.pis) { %>
+                      <!-- PI HISTORY -->
+                      <a href="/orders/<%= o._id %>/pi" class="btn btn-sm btn-outline-success <%= c.pis ? '' : 'disabled' %>" title="<%= c.pis ? 'View Proforma Invoices' : 'No PI created yet' %>">
+                        PIs
+                      </a>
+                    <% } %>
 
                     <!-- EDIT -->
                     <a href="/orders/<%= o._id %>/edit" class="btn btn-sm btn-outline-primary" title="Edit Order">

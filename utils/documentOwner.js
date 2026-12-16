@@ -7,9 +7,10 @@ const MarketplaceOrder = require('../models/MarketplaceOrder');
 
 const CHANNEL_LABELS = { AMAZON: 'Amazon', FLIPKART: 'Flipkart', SHOPIFY: 'Shopify', DIRECT: 'Direct' };
 
-// Amazon/Flipkart issue the GST tax invoice to the buyer, so our documents for them are internal records only.
-// Shopify is our own store: its PIs/invoices are real GST documents.
+// Amazon/Flipkart issue the GST tax invoice to the buyer, so we don't create PIs/invoices for those orders
+// (older ones were stored as internal records). Shopify is our own store: its PIs/invoices are real GST documents.
 const INTERNAL_CHANNELS = ['AMAZON', 'FLIPKART'];
+const documentsAllowedFor = (channel) => !INTERNAL_CHANNELS.includes(channel);
 
 function orderOwner(order, user) {
   const channelLabel = CHANNEL_LABELS[order.channel] || order.channel;
@@ -22,10 +23,11 @@ function orderOwner(order, user) {
     backLabel: 'Back to Order',
     typeLabel: 'Order',
     customerName: order.customer?.name || `${channelLabel} customer`,
-    reference: `${channelLabel} #${order.externalOrderId}`,
+    reference: `${channelLabel} #${String(order.externalOrderId).replace(/^#/, '')}`,
     channel: order.channel,
     channelLabel,
     isInternal: INTERNAL_CHANNELS.includes(order.channel),
+    documentsAllowed: documentsAllowedFor(order.channel),
     // Marketplace orders aren't assigned to a salesperson; any signed-in user can process them
     canEdit: !!user,
     query: { order: order._id }
@@ -48,6 +50,7 @@ function leadOwner(lead, user) {
     channel: 'DIRECT',
     channelLabel: 'Direct',
     isInternal: false,
+    documentsAllowed: true,
     canEdit: isAdmin || isAssigned,
     query: { lead: lead._id }
   };
@@ -79,4 +82,4 @@ function ownerPathFor(doc) {
   return doc.order ? `/orders/${doc.order._id || doc.order}` : `/leads/${doc.lead?._id || doc.lead}`;
 }
 
-module.exports = { resolveOwner, ownerPathFor, CHANNEL_LABELS, INTERNAL_CHANNELS };
+module.exports = { resolveOwner, ownerPathFor, CHANNEL_LABELS, INTERNAL_CHANNELS, documentsAllowedFor };

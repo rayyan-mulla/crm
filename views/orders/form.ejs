@@ -101,7 +101,7 @@
         <div class="row g-3 mt-1">
 
           <!-- Payment -->
-          <div class="col-md-3">
+          <div class="col-md-4 col-lg">
             <label class="form-label text-muted small fw-semibold">Payment</label>
             <select name="paymentMethod" class="form-select">
               <% payments.forEach(p => { %>
@@ -111,7 +111,7 @@
           </div>
 
           <!-- Fulfillment -->
-          <div class="col-md-3">
+          <div class="col-md-4 col-lg">
             <label class="form-label text-muted small fw-semibold">Fulfillment</label>
             <input type="text" name="fulfillment" class="form-control" list="fulfillmentList" maxlength="100"
               value="<%= val(order.fulfillment) %>" placeholder="e.g. Easy Ship, Self Ship">
@@ -119,14 +119,21 @@
           </div>
 
           <!-- Courier -->
-          <div class="col-md-3">
+          <div class="col-md-4 col-lg">
             <label class="form-label text-muted small fw-semibold">Courier</label>
             <input type="text" name="courier" class="form-control" maxlength="100"
               value="<%= val(order.courier) %>" placeholder="e.g. Delhivery, Ekart">
           </div>
 
+          <!-- Marketplace invoice (Amazon / Flipkart only) -->
+          <div class="col-md-4 col-lg marketplace-only <%= INTERNAL_CHANNELS.includes(order.channel) ? '' : 'd-none' %>">
+            <label class="form-label text-muted small fw-semibold">Marketplace Invoice No</label>
+            <input type="text" name="marketplaceInvoiceNo" class="form-control" maxlength="50"
+              value="<%= val(order.marketplaceInvoiceNo) %>" placeholder="From the seller panel (optional)">
+          </div>
+
           <!-- Tracking -->
-          <div class="col-md-3">
+          <div class="col-md-4 col-lg">
             <label class="form-label text-muted small fw-semibold">AWB / Tracking ID</label>
             <input type="text" name="trackingId" class="form-control" maxlength="100" value="<%= val(order.trackingId) %>">
           </div>
@@ -415,9 +422,11 @@
     list.innerHTML = '';
     (FULFILLMENT_OPTIONS[channel] || []).forEach(v => list.appendChild(option(v, v)));
 
+    const marketplace = INTERNAL_CHANNELS.includes(channel);
+    document.querySelectorAll('.marketplace-only').forEach(el => el.classList.toggle('d-none', !marketplace));
     document.getElementById('channelNote').textContent = !channel ? ''
-      : INTERNAL_CHANNELS.includes(channel)
-        ? CHANNEL_LABELS[channel] + ' issues the GST invoice to the buyer, so PIs/invoices for this order are internal records only.'
+      : marketplace
+        ? CHANNEL_LABELS[channel] + ' issues the GST invoice to the buyer, so no PI or invoice is created here. Record its invoice number for reference.'
         : CHANNEL_LABELS[channel] + ' is our own store, so PIs/invoices for this order are regular GST documents.';
   }
   channelSelect.addEventListener('change', onChannelChange);

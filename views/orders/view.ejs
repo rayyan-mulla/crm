@@ -134,7 +134,8 @@
 
   <div class="alert alert-info small">
     <% if (isInternal) { %>
-      <%= channelLabel %> issues the GST tax invoice to the buyer. PIs and invoices created here are internal records only.
+      <%= channelLabel %> issues the GST tax invoice to the buyer, so no PI or invoice is created here.
+      Marketplace invoice: <strong><%= order.marketplaceInvoiceNo || 'not recorded' %></strong><%= order.marketplaceInvoiceNo ? '.' : ' (add it with Edit Order).' %>
     <% } else { %>
       <%= channelLabel %> is our own store, so the PI and tax invoice created here are the GST documents for this sale and count in sales reports.
     <% } %>
@@ -161,22 +162,42 @@
         </div>
       </div>
     </div>
-    <div class="col-md-3">
-      <div class="card shadow-sm summary-card">
-        <div class="card-body">
-          <div class="summary-label">Proforma Invoices</div>
-          <div class="summary-value"><%= pis.length %></div>
+    <% if (isInternal) { %>
+      <div class="col-md-3">
+        <div class="card shadow-sm summary-card">
+          <div class="card-body">
+            <div class="summary-label"><%= channelLabel %> Invoice</div>
+            <div class="summary-value text-break"><%= order.marketplaceInvoiceNo || '-' %></div>
+            <small class="text-muted">issued by <%= channelLabel %></small>
+          </div>
         </div>
       </div>
-    </div>
-    <div class="col-md-3">
-      <div class="card shadow-sm summary-card">
-        <div class="card-body">
-          <div class="summary-label"><%= isInternal ? 'Internal Invoices' : 'Tax Invoices' %></div>
-          <div class="summary-value"><%= invoices.length %></div>
+      <div class="col-md-3">
+        <div class="card shadow-sm summary-card">
+          <div class="card-body">
+            <div class="summary-label">Dispatches</div>
+            <div class="summary-value"><%= dispatches.filter(d => d.status !== 'CANCELLED').length %></div>
+          </div>
         </div>
       </div>
-    </div>
+    <% } else { %>
+      <div class="col-md-3">
+        <div class="card shadow-sm summary-card">
+          <div class="card-body">
+            <div class="summary-label">Proforma Invoices</div>
+            <div class="summary-value"><%= pis.length %></div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card shadow-sm summary-card">
+          <div class="card-body">
+            <div class="summary-label">Tax Invoices</div>
+            <div class="summary-value"><%= invoices.length %></div>
+          </div>
+        </div>
+      </div>
+    <% } %>
   </div>
 
   <div class="row g-4 mb-4">
@@ -313,16 +334,22 @@
     </div>
   </div>
 
-  <!-- DOCUMENTS -->
+  <!-- DOCUMENTS (Shopify; Amazon/Flipkart only show PIs created before they were turned off) -->
+  <% if (!isInternal || pis.length) { %>
   <div class="card shadow-sm mb-4">
     <div class="card-body">
       <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <h5 class="mb-0">Proforma Invoices &amp; Invoices</h5>
         <div class="d-flex gap-2">
           <a href="/orders/<%= order._id %>/pi" class="btn btn-sm btn-outline-success <%= pis.length ? '' : 'disabled' %>">PI History</a>
-          <a href="/orders/<%= order._id %>/pi/create" class="btn btn-sm btn-outline-primary <%= canCreatePi ? '' : 'disabled' %>" title="<%= createTitle %>">+ Create PI</a>
+          <% if (!isInternal) { %>
+            <a href="/orders/<%= order._id %>/pi/create" class="btn btn-sm btn-outline-primary <%= canCreatePi ? '' : 'disabled' %>" title="<%= createTitle %>">+ Create PI</a>
+          <% } %>
         </div>
       </div>
+      <% if (isInternal) { %>
+        <p class="small text-muted">These internal documents were created before PIs/invoices were turned off for <%= channelLabel %> orders. You can delete them from PI History.</p>
+      <% } %>
 
       <% if (pis.length) { %>
         <div class="table-responsive">
@@ -368,6 +395,7 @@
       <% } %>
     </div>
   </div>
+  <% } %>
 
   <!-- DISPATCHES -->
   <div class="card shadow-sm mb-4">

@@ -93,7 +93,7 @@ async function buildOrderQuery(rawQuery = {}) {
     const rx = new RegExp(escapeRegex(search), 'i');
     filter.$or = [
       { externalOrderId: rx }, { 'customer.name': rx }, { 'customer.phone': rx },
-      { 'customer.city': rx }, { 'items.sku': rx }, { 'items.title': rx }, { trackingId: rx }
+      { 'customer.city': rx }, { 'items.sku': rx }, { 'items.title': rx }, { trackingId: rx }, { marketplaceInvoiceNo: rx }
     ];
     filterLines.push(`Search: ${search}`);
   }
@@ -132,6 +132,11 @@ async function buildOrderQuery(rawQuery = {}) {
     const model = documents === 'with_invoice' ? TaxInvoice : ProformaInvoice;
     const ids = await model.distinct('order', { order: { $ne: null }, status: 'ACTIVE' });
     filter._id = documents === 'without_pi' ? { $nin: ids } : { $in: ids };
+    // Amazon/Flipkart never get a PI, so "PI not created" only means something for Shopify
+    if (documents === 'without_pi') {
+      if (!filter.channel) filter.channel = { $nin: INTERNAL_CHANNELS };
+      else if (INTERNAL_CHANNELS.includes(filter.channel)) filter.channel = { $in: [] };
+    }
     filterLines.push(`Documents: ${DOCUMENT_OPTIONS[documents]}`);
   }
 
@@ -211,6 +216,7 @@ const EXPORT_COLUMNS = [
     }).join(', ')
   },
   { header: 'Payment', width: 10, value: o => PAYMENT_LABELS[o.paymentMethod] || '' },
+  { header: 'Marketplace Invoice', width: 16, value: o => o.marketplaceInvoiceNo || '' },
   { header: 'Tracking', width: 16, value: o => [o.courier, o.trackingId].filter(Boolean).join(' ') },
   { header: 'Status', width: 13, value: o => STATUS_LABELS[o.status] || o.status },
   { header: 'Order Total (INR)', width: 15, type: 'number', total: true, value: o => o.orderTotal }
@@ -414,6 +420,8 @@ async function parseOrderForm(body) {
       status,
       paymentMethod,
       fulfillment: str(body.fulfillment).slice(0, 100),
+      // Only Amazon/Flipkart orders carry the marketplace's invoice number
+      marketplaceInvoiceNo: INTERNAL_CHANNELS.includes(channel) ? str(body.marketplaceInvoiceNo).slice(0, 50) : '',
       courier: str(body.courier).slice(0, 100),
       trackingId: str(body.trackingId).slice(0, 100),
       customer,

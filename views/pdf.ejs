@@ -199,7 +199,7 @@
     const documentLabel = isPO
       ? 'Purchase Order'
       : isInvoice
-        ? 'Tax Invoice'
+        ? (pi.gstEnabled ? 'Tax Invoice' : 'Invoice')
         : 'Proforma Invoice';
 
     const documentDate = isPO
@@ -464,7 +464,8 @@
 
     <%
       const channelName = { AMAZON: 'Amazon', FLIPKART: 'Flipkart', SHOPIFY: 'Shopify' }[pi.channel] || 'the marketplace';
-      const marketplaceOrderId = pi.order && pi.order.externalOrderId ? pi.order.externalOrderId : '';
+      // Shopify IDs often already start with '#'
+      const marketplaceOrderId = pi.order && pi.order.externalOrderId ? String(pi.order.externalOrderId).replace(/^#/, '') : '';
     %>
     <% if (pi.isInternal) { %>
       <table class="section">
@@ -718,7 +719,7 @@
           2. The rates mentioned in the Purchase Order/Work Order shall be firm for all supplies including the extension of time, if any granted and will not be subject to any fluctuation due to an increase in the cost of materials, labour, taxes, octroi or any other new taxes, levies, etc.<br />
           3. As per the applicable state rules under the Goods and Services Tax Act 2017, the vendor is responsible for preparing an E-way bill online on the prescribed GST portal for the transportation of goods. Any delivery, not accompanied by an E-Way bill, is liable to be rejected. A copy of the E-Way bill must, compulsorily, be attached to the invoice to facilitate the processing of the invoice.
         <% } else { %>
-          1. We declare that this <%= isInvoice ? 'Tax Invoice' : 'Proforma Invoice' %> shows the actual price of the goods and/or services described and that all particulars are true and correct.<br />
+          1. We declare that this <%= documentLabel %> shows the actual price of the goods and/or services described and that all particulars are true and correct.<br />
           2. Errors and omissions excepted.<br />
           3. Subject to Kalyan Jurisdiction only.<br />
           4. All claims, if any, must be reported on the day of delivery.<br />

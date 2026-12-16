@@ -138,7 +138,7 @@
 
     <%- include('../partials/invoiceDetails', { doc: invoice }) %>
 
-    <%- include('../partials/invoiceDiscount', { gstEnabled: invoice.gstEnabled, discountType: invoice.discountType, discountValue: invoice.discountValue }) %>
+    <%- include('../partials/invoiceDiscount', { gstEnabled: invoice.gstEnabled, gstLocked: true, discountType: invoice.discountType, discountValue: invoice.discountValue }) %>
 
     <!-- NOTES -->
     <div class="card shadow-sm p-3 mb-4">

@@ -9,29 +9,8 @@ const pdfGenerator = require('../utils/pdfGenerator');
 const { resolveOwner, ownerPathFor } = require('../utils/documentOwner');
 const mongoose = require('mongoose');
 
-async function generateInvoiceNumber() {
-  const now = new Date();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const year = now.getFullYear();
-
-  const prefix = `INV-${month}-${year}-`;
-
-  const lastInvoice = await TaxInvoice.findOne({
-    invoiceNumber: { $regex: `^${prefix}` }
-  })
-    .sort({ invoiceNumber: -1 })
-    .select('invoiceNumber')
-    .lean();
-
-  let nextSeq = 1;
-
-  if (lastInvoice?.invoiceNumber) {
-    const lastSeq = parseInt(lastInvoice.invoiceNumber.split('-').pop(), 10);
-    nextSeq = lastSeq + 1;
-  }
-
-  return `${prefix}${String(nextSeq).padStart(3, '0')}`;
-}
+const { nextDocumentNumber } = require('../utils/documentNumbers');
+const { documentsAllowedFor } = require('../utils/documentOwner');
 
 // Stock now leaves the warehouse at dispatch; only invoices created before that change moved stock
 const invoiceMovedStock = (invoice) => invoice.stockDeducted !== false;
@@ -80,8 +59,14 @@ exports.generateFromPI = async (req, res) => {
       return res.status(404).send('Proforma Invoice not found');
     }
 
+    // Amazon/Flipkart issue the buyer's GST invoice themselves; we don't create one for those orders
+    if (pi.order && (pi.isInternal || !documentsAllowedFor(pi.channel))) {
+      return res.redirect(`${ownerPathFor(pi)}?error=${encodeURIComponent('Invoices are not created for Amazon / Flipkart orders; the marketplace issues the GST invoice.')}`);
+    }
+
     const invoiceCount = await TaxInvoice.countDocuments({ piId: pi._id });
-    const invoiceNumber = await generateInvoiceNumber();
+    // GST and non-GST invoices are numbered in separate series (INV-… / INV-NG-…)
+    const invoiceNumber = await nextDocumentNumber(TaxInvoice, 'invoiceNumber', 'INV', !!pi.gstEnabled);
 
     const taxInvoice = await TaxInvoice.create({
       piId: pi._id,
@@ -149,7 +134,7 @@ exports.downloadPdf = async (req, res) => {
       },
       filename: `${invoice.invoiceNumber}.pdf`,
       // Amazon/Flipkart invoice the buyer themselves; ours is a dispatch document for those orders
-      headerTitle: invoice.isInternal ? 'INTERNAL INVOICE (NOT A TAX INVOICE)' : 'TAX INVOICE'
+      headerTitle: invoice.isInternal ? 'INTERNAL INVOICE (NOT A TAX INVOICE)' : (invoice.gstEnabled ? 'TAX INVOICE' : 'INVOICE')
     });
   } catch (err) {
     console.error('TAX INVOICE PDF ERROR:', err);
@@ -178,7 +163,7 @@ exports.invoiceHistory = async (req, res) => {
     pi,
     invoices,
     user: req.session.user,
-    canCreateInvoice: owner.canEdit,
+    canCreateInvoice: owner.canEdit && owner.documentsAllowed,
     activePage: owner.kind === 'order' ? 'orders' : 'proformaInvoice',
     showBack: true
   });
@@ -393,9 +378,8 @@ exports.update = async (req, res) => {
     if (movedStock) await updateStockForItems(invoice.items, 'deduct');
 
     // 3. Financial Recalculation Engine
-    const gstEnabled = !!req.body.gstEnabled;
-    invoice.gstEnabled = gstEnabled;
-    invoice.gstType = resolveGstType(gstEnabled, req.body.billing?.state);
+    // GST on/off is fixed once an invoice is issued: its number belongs to the GST or non-GST series
+    invoice.gstType = resolveGstType(!!invoice.gstEnabled, req.body.billing?.state);
 
     // Discount is applied before GST
     Object.assign(invoice, computeInvoiceTotals(invoice.items, { gstType: invoice.gstType, ...parseDiscountInput(req.body) }));

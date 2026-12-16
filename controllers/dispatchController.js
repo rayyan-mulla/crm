@@ -68,7 +68,8 @@ function leadAddress(l) {
   return { name: l.customer_name || '', phone: l.contact_number || '', address: '', city: l.city || '', state: '', pincode: '' };
 }
 
-const orderLabel = (o) => `${CHANNEL_LABELS[o.channel] || o.channel} #${o.externalOrderId}`;
+const orderRef = (o) => `#${String(o.externalOrderId).replace(/^#/, '')}`;
+const orderLabel = (o) => `${CHANNEL_LABELS[o.channel] || o.channel} ${orderRef(o)}`;
 
 function labels() {
   return { DISPATCH_CHANNEL_LABELS, DISPATCH_STATUS_LABELS, DISPATCH_STATUS_BADGES, BOX_TYPE_LABELS, CHANNEL_LABELS, MANUAL_CHANNELS };
@@ -225,7 +226,7 @@ async function invoicesFor(orderIds, leadIds) {
 async function loadParties({ orderFilter = null, leadFilter = null, limit = 0 } = {}) {
   const [orders, leads] = await Promise.all([
     orderFilter ? MarketplaceOrder.find(orderFilter)
-      .select('channel externalOrderId customer status items orderDate')
+      .select('channel externalOrderId customer status items orderDate marketplaceInvoiceNo')
       .populate('items.product', 'modelName colors')
       .sort({ orderDate: -1 }).limit(limit).lean() : [],
     leadFilter ? Lead.find(leadFilter)
@@ -241,9 +242,10 @@ async function loadParties({ orderFilter = null, leadFilter = null, limit = 0 } 
       return { key: keyOf(i.product._id, i.colorId), label: `${i.product.modelName}${color ? ` (${color.name})` : ''}`, quantity: i.quantity };
     });
     return {
-      key, kind: 'ORDER', channel: o.channel, label: orderLabel(o), shortLabel: `#${o.externalOrderId}`, customer: orderAddress(o), items,
+      key, kind: 'ORDER', channel: o.channel, label: orderLabel(o), shortLabel: orderRef(o), customer: orderAddress(o), items,
       details: items.map(i => `${i.label} × ${i.quantity}`).join(', '),
-      invoices: invoices.get(key) || []
+      // Amazon/Flipkart: the marketplace's own invoice no.; Shopify: CRM tax invoices
+      invoices: [...new Set([o.marketplaceInvoiceNo, ...(invoices.get(key) || [])].filter(Boolean))]
     };
   });
   const leadParties = leads.map(l => {

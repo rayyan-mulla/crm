@@ -8,30 +8,9 @@ const imageToBase64 = require('../utils/imageToBase64');
 const pdfGenerator = require('../utils/pdfGenerator');
 const { resolveOwner, ownerPathFor } = require('../utils/documentOwner');
 
-async function generatePiNumber() {
-  const now = new Date();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const year = now.getFullYear();
+const { nextDocumentNumber, isInSeries } = require('../utils/documentNumbers');
 
-  const prefix = `PI-${month}-${year}-`;
-
-  // Find last PI for this month/year (ACTIVE + DELETED)
-  const lastPi = await ProformaInvoice.findOne({
-    piNumber: { $regex: `^${prefix}` }
-  })
-    .sort({ piNumber: -1 })
-    .select('piNumber')
-    .lean();
-
-  let nextSeq = 1;
-
-  if (lastPi?.piNumber) {
-    const lastSeq = parseInt(lastPi.piNumber.split('-').pop(), 10);
-    nextSeq = lastSeq + 1;
-  }
-
-  return `${prefix}${String(nextSeq).padStart(3, '0')}`;
-}
+const NO_DOCUMENTS_MESSAGE = 'PIs and invoices are not created for Amazon / Flipkart orders; the marketplace issues the GST invoice. Record its invoice number on the order instead.';
 
 const REQUIREMENT_MODELS = {
   Chair,
@@ -111,6 +90,7 @@ exports.createForm = async (req, res) => {
   try {
     const owner = await resolveOwner(req, { leadPopulate: 'normalizedRequirements.item' });
     if (!owner) return res.status(404).send('Not found');
+    if (!owner.documentsAllowed) return res.redirect(`${owner.basePath}?error=${encodeURIComponent(NO_DOCUMENTS_MESSAGE)}`);
 
     let requirements = [];
     let prefill = null;
@@ -171,6 +151,7 @@ exports.create = async (req, res) => {
   try {
     const owner = await resolveOwner(req, { leadPopulate: 'normalizedRequirements.item' });
     if (!owner) return res.status(404).send('Not found');
+    if (!owner.documentsAllowed) return res.redirect(`${owner.basePath}?error=${encodeURIComponent(NO_DOCUMENTS_MESSAGE)}`);
 
     const gstEnabled = !!req.body.gstEnabled;
     const sameAsBilling = !!req.body.sameAsBilling;
@@ -230,7 +211,7 @@ exports.create = async (req, res) => {
     }
 
     const totals = computeInvoiceTotals(items, { gstType, ...parseDiscountInput(req.body) });
-    const piNumber = await generatePiNumber();
+    const piNumber = await nextDocumentNumber(ProformaInvoice, 'piNumber', 'PI', gstEnabled);
 
     await ProformaInvoice.create({
       ...(owner.kind === 'lead'
@@ -519,6 +500,11 @@ exports.update = async (req, res) => {
     const gstEnabled = !!req.body.gstEnabled;
     pi.gstEnabled = gstEnabled;
     pi.gstType = resolveGstType(gstEnabled, req.body.billing?.state);
+
+    // Switching GST on/off moves the PI to the matching number series (PIs aren't filed, so renumbering is safe)
+    if (!isInSeries(pi.piNumber, 'PI', gstEnabled)) {
+      pi.piNumber = await nextDocumentNumber(ProformaInvoice, 'piNumber', 'PI', gstEnabled);
+    }
 
     /* ===============================
     RE-CALCULATE TOTALS (discount before GST)
