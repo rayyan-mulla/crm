@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Returns - Olive Chairs ERP</title>
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+  <%- include('_styles') %>
+</head>
+
+<body>
+<%- include('../partials/navbar', { user, activePage }) %>
+
+<%
+  const q = (key) => {
+    const value = Array.isArray(query[key]) ? query[key][0] : query[key];
+    return value === undefined || value === null ? '' : String(value);
+  };
+  const filterKeys = ['search', 'fromDate', 'toDate', 'channel', 'status', 'reason', 'sort'];
+  const buildQuery = (pageNum) => {
+    const params = new URLSearchParams({ page: pageNum, limit });
+    filterKeys.forEach(k => { if (q(k)) params.set(k, q(k)); });
+    return '?' + params.toString();
+  };
+  const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Kolkata' }) : '-';
+  const money = (v) => Number(v || 0).toLocaleString('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 });
+  const canCreate = can('returns', 'create');
+  const canEdit = can('returns', 'edit');
+  const canCancel = can('returns', 'delete');
+%>
+
+<div class="container py-5">
+
+  <!-- HEADER -->
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <h3>Returns</h3>
+    <% if (canCreate) { %>
+      <a href="/after-sales/returns/new" class="btn btn-outline-primary">+ New Return</a>
+    <% } %>
+  </div>
+
+  <% if (q('success')) { %>
+    <div class="alert alert-success alert-dismissible fade show">
+      <%= q('success') %>
+      <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+  <% } %>
+  <% if (q('error')) { %>
+    <div class="alert alert-danger alert-dismissible fade show">
+      <%= q('error') %>
+      <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+  <% } %>
+
+  <!-- FILTERS -->
+  <form class="mb-3" method="get" action="/after-sales/returns">
+    <input type="hidden" name="limit" value="<%= limit %>">
+    <div class="row g-2">
+      <div class="col-12 col-md-3">
+        <input name="search" class="form-control form-control-sm" placeholder="Return no. / order / customer / invoice / CN" value="<%= q('search') %>">
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="input-group input-group-sm">
+          <span class="input-group-text">From</span>
+          <input type="date" name="fromDate" class="form-control" value="<%= q('fromDate') %>">
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="input-group input-group-sm">
+          <span class="input-group-text">To</span>
+          <input type="date" name="toDate" class="form-control" value="<%= q('toDate') %>">
+        </div>
+      </div>
+      <div class="col-12 col-md-3">
+        <select name="channel" class="form-select form-select-sm">
+          <option value="">All Channels</option>
+          <% channels.forEach(ch => { %>
+            <option value="<%= ch %>" <%= q('channel') === ch ? 'selected' : '' %>><%= AS_CHANNEL_LABELS[ch] %></option>
+          <% }) %>
+        </select>
+      </div>
+    </div>
+
+    <div class="row g-2 mt-1">
+      <div class="col-6 col-md-2">
+        <select name="status" class="form-select form-select-sm">
+          <option value="">All Statuses</option>
+          <% statuses.forEach(s => { %>
+            <option value="<%= s %>" <%= q('status') === s ? 'selected' : '' %>><%= RETURN_STATUS_LABELS[s] %></option>
+          <% }) %>
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <select name="reason" class="form-select form-select-sm">
+          <option value="">All Reasons</option>
+          <% Object.keys(RETURN_REASONS).forEach(r => { %>
+            <option value="<%= r %>" <%= q('reason') === r ? 'selected' : '' %>><%= RETURN_REASONS[r] %></option>
+          <% }) %>
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <select name="sort" class="form-select form-select-sm">
+          <option value="newest" <%= (q('sort') || 'newest') === 'newest' ? 'selected' : '' %>>Newest First</option>
+          <option value="oldest" <%= q('sort') === 'oldest' ? 'selected' : '' %>>Oldest First</option>
+        </select>
+      </div>
+      <div class="col-12 col-md-6">
+        <div class="d-flex gap-2">
+          <button type="submit" class="btn btn-sm btn-primary flex-grow-1">Filter</button>
+          <button type="submit" class="btn btn-sm btn-danger flex-grow-1" formaction="/after-sales/returns/export/pdf" formmethod="get">PDF</button>
+          <button type="submit" class="btn btn-sm btn-success flex-grow-1" formaction="/after-sales/returns/export/excel" formmethod="get">Excel</button>
+          <button type="submit" class="btn btn-sm btn-secondary flex-grow-1" formaction="/after-sales/returns/export/csv" formmethod="get">CSV</button>
+        </div>
+      </div>
+    </div>
+  </form>
+
+  <%- include('_perPage', { listUrl: '/after-sales/returns', filterKeys, q, noun: 'return(s)' }) %>
+
+  <div class="card shadow-sm">
+    <div class="card-body">
+      <% if (returns.length) { %>
+        <div class="table-responsive">
+          <table class="table table-sm table-hover align-middle">
+            <thead class="table-light">
+              <tr>
+                <th>Return</th>
+                <th>Customer</th>
+                <th>Items</th>
+                <th>Reason</th>
+                <th>Credit Note / Refund</th>
+                <th>Status</th>
+                <th class="text-end">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% returns.forEach(r => {
+                const good = r.items.reduce((s, i) => s + (i.goodQty || 0), 0);
+                const damaged = r.items.reduce((s, i) => s + (i.damagedQty || 0), 0);
+                const hasCn = !!(r.creditNote && r.creditNote.number);
+              %>
+                <tr>
+                  <td>
+                    <span class="badge channel-badge-<%= r.channel %> mb-1"><%= AS_CHANNEL_LABELS[r.channel] %></span>
+                    <div class="fw-semibold"><%= r.returnNo %></div>
+                    <div class="small text-muted"><%= fmtDate(r.returnDate) %></div>
+                    <div class="small"><%= r.partyLabel %><%= r.invoiceNo ? ' · ' + r.invoiceNo : '' %></div>
+                  </td>
+                  <td>
+                    <div><%= (r.customer && r.customer.name) || '-' %></div>
+                    <div class="small text-muted"><%= [r.customer && r.customer.city, r.customer && r.customer.phone].filter(Boolean).join(' · ') %></div>
+                  </td>
+                  <td class="small">
+                    <div title="<%= r.items.map(i => `${i.name}${i.colorName ? ' (' + i.colorName + ')' : ''} × ${i.quantity}`).join(', ') %>">
+                      <%= r.items[0] ? `${r.items[0].name}${r.items[0].colorName ? ' (' + r.items[0].colorName + ')' : ''} × ${r.items[0].quantity}` : '-' %><%= r.items.length > 1 ? ' +' + (r.items.length - 1) + ' more' : '' %>
+                    </div>
+                    <div class="text-muted">
+                      <%= r.totalQty %> unit(s)<% if (r.status === 'RECEIVED' || r.status === 'CLOSED') { %> · <%= good %> good<%= damaged ? ', ' + damaged + ' damaged' : '' %><% } %>
+                    </div>
+                  </td>
+                  <td class="small"><%= RETURN_REASONS[r.reason] || r.reason %></td>
+                  <td class="small">
+                    <% if (hasCn) { %>
+                      <div class="<%= r.creditNote.status === 'CANCELLED' ? 'text-decoration-line-through text-muted' : '' %>"><%= r.creditNote.number %></div>
+                    <% } %>
+                    <% if (r.refund && r.refund.mode) { %>
+                      <div class="text-muted"><%= r.refund.mode === 'NO_REFUND' ? 'No refund' : money(r.refund.amount) + ' · ' + REFUND_MODE_LABELS[r.refund.mode] %></div>
+                    <% } %>
+                    <% if (!hasCn && !(r.refund && r.refund.mode)) { %>-<% } %>
+                  </td>
+                  <td><span class="badge <%= RETURN_STATUS_BADGES[r.status] %>"><%= RETURN_STATUS_LABELS[r.status] %></span></td>
+                  <td class="text-end text-nowrap">
+                    <a href="/after-sales/returns/<%= r._id %>" class="btn btn-sm btn-outline-info">View</a>
+
+                    <div class="dropdown d-inline-block">
+                      <button type="button" class="btn btn-sm btn-outline-success dropdown-toggle" data-bs-toggle="dropdown"
+                        data-bs-popper-config='{"strategy":"fixed"}'>Documents</button>
+                      <ul class="dropdown-menu dropdown-menu-end">
+                        <li><a class="dropdown-item" href="/after-sales/returns/<%= r._id %>/receipt" target="_blank">Return Receipt</a></li>
+                        <li>
+                          <a class="dropdown-item <%= hasCn ? '' : 'disabled' %>" href="/after-sales/returns/<%= r._id %>/credit-note" target="_blank">
+                            Credit Note<%= hasCn ? '' : ' (not issued)' %>
+                          </a>
+                        </li>
+                      </ul>
+                    </div>
+
+                    <% if (canEdit) { %>
+                      <a href="/after-sales/returns/<%= r._id %>/edit" class="btn btn-sm btn-outline-primary <%= r.status === 'REQUESTED' ? '' : 'disabled' %>"
+                        title="<%= r.status === 'REQUESTED' ? 'Edit Return' : 'Only requested returns can be edited' %>">Edit</a>
+                    <% } %>
+
+                    <% if (canCancel) { const cancellable = r.status === 'REQUESTED' || r.status === 'RECEIVED'; %>
+                      <button type="button" class="btn btn-sm btn-outline-danger" <%= cancellable ? '' : 'disabled' %>
+                        data-bs-toggle="modal" data-bs-target="#cancelModal" data-id="<%= r._id %>" data-name="<%= r.returnNo %>"
+                        title="<%= cancellable ? 'Cancel Return' : 'Closed or cancelled returns cannot be cancelled' %>">Cancel</button>
+                    <% } %>
+                  </td>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        </div>
+
+        <%- include('_pagination', { buildQuery }) %>
+      <% } else { %>
+        <p class="text-muted text-center mb-0 py-3">No returns found<%= filterKeys.some(k => q(k) && k !== 'sort') ? ' for the selected filters' : '' %>.</p>
+      <% } %>
+    </div>
+  </div>
+
+</div>
+
+<% if (canCancel) { %>
+  <%- include('_cancelModal', {
+    fromList: true, actionBase: '/after-sales/returns', modalTitle: 'Cancel Return', what: 'return',
+    effect: 'If the goods were already received, the good units are taken back out of stock and the credit note is cancelled.'
+  }) %>
+<% } %>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

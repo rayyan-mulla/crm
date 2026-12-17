@@ -1,0 +1,143 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title><%= rep.replacementNo %> - Delivery Challan</title>
+  <%- include('../../warehouse/pdf/_styles') %>
+</head>
+<body>
+<% const s = rep.shipTo || {}; %>
+
+<% if (rep.status === 'CANCELLED') { %>
+  <div class="cancelled">CANCELLED on <%= fmtDate(rep.cancelledAt) %><%= rep.cancelReason ? ' — ' + rep.cancelReason : '' %></div>
+<% } %>
+
+<table class="section">
+  <tr>
+    <td width="50%" class="compact-text">
+      <span class="sub-heading">Dispatched From</span>
+      <%- include('../../warehouse/pdf/_company') %>
+    </td>
+    <td width="50%" class="compact-text">
+      <strong>Challan / Replacement No:</strong> <%= rep.replacementNo %><br />
+      <strong>Replacement Date:</strong> <%= fmtDate(rep.replacementDate) %><br />
+      <strong>Ship Date:</strong> <%= rep.shippedAt ? fmtDate(rep.shippedAt) : 'Not shipped yet' %><br />
+      <strong>Channel:</strong> <%= AS_CHANNEL_LABELS[rep.channel] %><br />
+      <strong><%= rep.kind === 'ORDER' ? 'Order' : 'Lead' %>:</strong> <%= rep.partyLabel %><br />
+      <strong>Original Invoice:</strong> <%= rep.invoiceNo || '-' %>
+    </td>
+  </tr>
+</table>
+
+<table class="section">
+  <tr>
+    <td width="50%" class="compact-text">
+      <span class="sub-heading">Consignee (Ship To)</span>
+      <strong><%= s.name || '-' %></strong><br />
+      <% if (s.address) { %><%= s.address %><br /><% } %>
+      <% if (s.city || s.state || s.pincode) { %><%= [s.city, s.state].filter(Boolean).join(', ') %><%= s.pincode ? ' - ' + s.pincode : '' %><br /><% } %>
+      <strong>Phone:</strong> <%= s.phone || '-' %>
+    </td>
+    <td width="50%" class="compact-text">
+      <span class="sub-heading">Transport Details</span>
+      <strong>Courier / Transporter:</strong> <%= rep.courierName || '-' %><br />
+      <strong>AWB / LR No:</strong> <%= rep.trackingNo || '-' %><br />
+      <strong>Vehicle:</strong> <%= [rep.vehicleType, rep.vehicleNumber].filter(Boolean).join(' · ') || '-' %><br />
+      <strong>Driver:</strong> <%= rep.driverName || '-' %><%= rep.driverPhone ? ' (' + rep.driverPhone + ')' : '' %>
+    </td>
+  </tr>
+</table>
+
+<table class="section">
+  <tr>
+    <td class="compact-text">
+      <strong>Reason for replacement:</strong> <%= REPLACEMENT_REASONS[rep.reason] || rep.reason %><%= rep.reasonDetails ? ' — ' + rep.reasonDetails : '' %>
+    </td>
+  </tr>
+</table>
+
+<table class="section">
+  <thead>
+    <tr>
+      <th width="5%">#</th>
+      <th width="15%">Type</th>
+      <th>Item</th>
+      <th width="18%">Colour</th>
+      <th width="12%">HSN</th>
+      <th width="9%" class="text-right">Qty</th>
+    </tr>
+  </thead>
+  <tbody>
+    <% rep.items.forEach((i, idx) => { %>
+      <tr>
+        <td class="text-center"><%= idx + 1 %></td>
+        <td><%= ITEM_TYPE_LABELS[i.itemType] %></td>
+        <td><%= i.name %></td>
+        <td><%= i.colorName || '-' %></td>
+        <td><%= i.hsnCode || '-' %></td>
+        <td class="text-right text-bold"><%= i.quantity %></td>
+      </tr>
+    <% }) %>
+  </tbody>
+  <tfoot>
+    <tr>
+      <th colspan="5" class="text-right">Total Units</th>
+      <th class="text-right"><%= rep.totalQty %></th>
+    </tr>
+  </tfoot>
+</table>
+
+<% if (rep.collectBack && rep.collectItems.length) { %>
+  <table class="section">
+    <thead>
+      <tr><th colspan="4" style="text-align:left">Faulty item(s) to collect from the customer</th></tr>
+      <tr>
+        <th width="5%">#</th>
+        <th width="15%">Type</th>
+        <th>Item</th>
+        <th width="9%" class="text-right">Qty</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% rep.collectItems.forEach((i, idx) => { %>
+        <tr>
+          <td class="text-center"><%= idx + 1 %></td>
+          <td><%= ITEM_TYPE_LABELS[i.itemType] %></td>
+          <td><%= lineLabel(i) %></td>
+          <td class="text-right"><%= i.quantity %></td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+<% } %>
+
+<% if (rep.notes) { %>
+  <table class="section">
+    <tr><td class="compact-text"><strong>Notes:</strong> <%= rep.notes %></td></tr>
+  </table>
+<% } %>
+
+<table class="section">
+  <tr>
+    <td colspan="3" class="compact-text" style="font-size: 10px">
+      Free replacement under warranty / after-sales service — not for sale, no consideration charged. This is a delivery challan, not a tax invoice.
+      Please check the items on delivery and report any damage or shortage the same day.
+    </td>
+  </tr>
+  <tr>
+    <td width="34%" class="sign-box">
+      <img src="<%= signBase64 %>" class="signature" alt="Signature" /><br />
+      <strong>For Marziya Innovations Pvt. Ltd.</strong>
+    </td>
+    <td width="33%" class="sign-box">
+      <strong>Driver / Transporter Signature</strong>
+    </td>
+    <td width="33%" class="sign-box">
+      <strong>Received in Good Condition</strong><br />
+      <span class="muted">Receiver's Signature, Name &amp; Date</span>
+    </td>
+  </tr>
+</table>
+
+</body>
+</html>

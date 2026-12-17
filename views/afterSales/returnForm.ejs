@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title><%= mode === 'edit' ? 'Edit Return' : 'New Return' %> - Olive Chairs ERP</title>
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+  <%- include('_styles') %>
+</head>
+
+<body>
+<%- include('../partials/navbar', { user, activePage }) %>
+
+<%
+  const isEdit = mode === 'edit';
+  const val = (v) => (v === undefined || v === null) ? '' : v;
+  const qty = ret.qty || {};
+  const money = (v) => Number(v || 0).toLocaleString('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 });
+  const formAction = isEdit ? `/after-sales/returns/${ret._id}/edit` : '/after-sales/returns';
+  const reloadBase = isEdit ? `/after-sales/returns/${ret._id}/edit?` : `/after-sales/returns/new?${party ? (party.kind === 'ORDER' ? 'order=' : 'lead=') + party.id + '&' : ''}`;
+  const isMarketplaceInvoice = party && !party.documentsAllowed;
+%>
+
+<div class="container py-5">
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <h3 class="mb-0"><%= isEdit ? 'Edit Return ' + ret.returnNo : 'New Return' %></h3>
+  </div>
+
+  <% if (error) { %>
+    <div class="alert alert-danger alert-dismissible fade show">
+      <%= error %>
+      <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+  <% } %>
+
+  <% if (!party) { %>
+    <%- include('_partyPicker', {
+      formUrl: '/after-sales/returns/new',
+      pickerHelp: 'Shows marketplace orders that have shipped (Shipped / Delivered / Returned) and B2B leads that are "Deal Done" or invoiced.'
+    }) %>
+  <% } else { %>
+
+  <form method="POST" action="<%= formAction %>" id="returnForm">
+    <input type="hidden" name="<%= party.kind === 'ORDER' ? 'order' : 'lead' %>" value="<%= party.id %>">
+
+    <%- include('_linkedParty', { party, changeUrl: isEdit ? null : '/after-sales/returns/new' }) %>
+
+    <!-- RETURN DETAILS -->
+    <div class="card shadow-sm p-3 mb-4">
+      <div class="card-header bg-white border-0">
+        <h5 class="mb-0">Return Details</h5>
+      </div>
+      <div class="card-body">
+        <div class="row g-3">
+          <div class="col-md-3">
+            <label class="form-label text-muted small fw-semibold">Return Date</label>
+            <input type="date" name="returnDate" class="form-control" required value="<%= toDateInput(ret.returnDate) %>">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label text-muted small fw-semibold">Reason</label>
+            <select name="reason" class="form-select" required>
+              <option value="">Select Reason</option>
+              <% Object.keys(RETURN_REASONS).forEach(r => { %>
+                <option value="<%= r %>" <%= ret.reason === r ? 'selected' : '' %>><%= RETURN_REASONS[r] %></option>
+              <% }) %>
+            </select>
+          </div>
+          <div class="col-md-5">
+            <label class="form-label text-muted small fw-semibold">Against Invoice</label>
+            <% if (isMarketplaceInvoice) { %>
+              <input type="hidden" name="invoice" value="none">
+              <input type="text" class="form-control" value="<%= party.marketplaceInvoiceNo || 'Not recorded' %>" disabled>
+              <div class="form-text"><%= AS_CHANNEL_LABELS[party.channel] %> issues the invoice and the credit note to the buyer.</div>
+            <% } else { %>
+              <select name="invoice" id="invoiceSelect" class="form-select">
+                <% party.invoices.forEach(inv => { %>
+                  <option value="<%= inv._id %>" <%= String(invoiceId) === String(inv._id) ? 'selected' : '' %>>
+                    <%= inv.invoiceNumber %> · <%= fmtDate(inv.invoiceDate) %> · <%= money(inv.grandTotal) %>
+                  </option>
+                <% }) %>
+                <option value="none" <%= !invoiceId ? 'selected' : '' %>>No invoice (no credit note)</option>
+              </select>
+              <div class="form-text">
+                <%= party.invoices.length ? 'A credit note is issued against this invoice when the goods are received.' : 'No tax invoice for this ' + (party.kind === 'ORDER' ? 'order' : 'lead') + ', so no credit note will be issued.' %>
+              </div>
+            <% } %>
+          </div>
+          <div class="col-12">
+            <label class="form-label text-muted small fw-semibold">Reason Details</label>
+            <input type="text" name="reasonDetails" class="form-control" maxlength="500" value="<%= val(ret.reasonDetails) %>"
+              placeholder="What's wrong, customer's complaint, photos received (optional)">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ITEMS -->
+    <div class="card shadow-sm p-3 mb-4">
+      <div class="card-header bg-white border-0 d-flex justify-content-between align-items-center">
+        <h5 class="mb-0">Items Returned</h5>
+        <span class="small text-muted">From <%= priceIsInvoice ? 'the selected invoice' : (party.kind === 'ORDER' ? 'the order' : "the lead's requirement") %></span>
+      </div>
+      <div class="card-body">
+        <% if (lines.length) { %>
+          <div class="table-responsive">
+            <table class="table table-bordered table-sm align-middle mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th>Item</th>
+                  <th>Colour</th>
+                  <th class="text-end">Sold</th>
+                  <th class="text-end">Already Returned</th>
+                  <th class="text-end"><%= priceIsInvoice ? 'Unit Price (excl. GST)' : 'Price Paid / Unit' %></th>
+                  <th style="width:140px">Return Qty</th>
+                </tr>
+              </thead>
+              <tbody>
+                <% lines.forEach(l => { %>
+                  <tr class="<%= l.maxQty ? '' : 'table-light text-muted' %>">
+                    <td>
+                      <% if (l.itemType !== 'Chair') { %><span class="badge bg-info text-dark me-1"><%= ITEM_TYPE_LABELS[l.itemType] %></span><% } %>
+                      <%= l.name %>
+                    </td>
+                    <td><%= l.colorName || '-' %></td>
+                    <td class="text-end"><%= l.quantity %></td>
+                    <td class="text-end"><%= l.alreadyReturned || '-' %></td>
+                    <td class="text-end"><%= money(l.unitPrice) %></td>
+                    <td>
+                      <input type="number" class="form-control form-control-sm return-qty" name="qty[<%= l.key %>]"
+                        min="0" max="<%= l.maxQty %>" step="1" value="<%= val(qty[l.key]) %>" placeholder="0"
+                        data-price="<%= l.unitPrice %>" <%= l.maxQty ? '' : 'disabled' %>>
+                      <% if (!l.maxQty) { %><div class="form-text">All returned</div><% } %>
+                    </td>
+                  </tr>
+                <% }) %>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="row mt-3">
+            <div class="col-md-6 col-lg-4 ms-auto">
+              <div class="border rounded p-3 bg-white">
+                <div class="d-flex justify-content-between py-1">
+                  <span class="text-muted">Units Returned</span>
+                  <span class="fw-semibold" id="totalQty">0</span>
+                </div>
+                <div class="d-flex justify-content-between align-items-center border-top mt-1 pt-2">
+                  <span class="fw-semibold"><%= priceIsInvoice ? 'Value (excl. GST)' : 'Value' %></span>
+                  <span class="fs-5 fw-bold text-primary" id="totalValue"><%= money(0) %></span>
+                </div>
+                <% if (priceIsInvoice) { %>
+                  <div class="small text-muted mt-1">GST and any invoice discount are applied on the credit note.</div>
+                <% } %>
+              </div>
+            </div>
+          </div>
+        <% } else { %>
+          <p class="text-muted mb-0">
+            <%= priceIsInvoice ? 'The selected invoice has no items.' : (party.kind === 'ORDER' ? 'This order has no items linked to products.' : 'This lead has no structured requirement. Add one on the lead, or pick its tax invoice.') %>
+          </p>
+        <% } %>
+      </div>
+    </div>
+
+    <!-- PICKUP -->
+    <div class="card shadow-sm p-3 mb-4">
+      <div class="card-header bg-white border-0">
+        <h5 class="mb-0">Reverse Pickup</h5>
+      </div>
+      <div class="card-body">
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label text-muted small fw-semibold">Courier / Transporter</label>
+            <input type="text" name="courierName" class="form-control" maxlength="100" value="<%= val(ret.courierName) %>" placeholder="e.g. Delhivery, Ekart, self-drop (optional)">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label text-muted small fw-semibold">AWB / Tracking No.</label>
+            <input type="text" name="trackingNo" class="form-control" maxlength="100" value="<%= val(ret.trackingNo) %>" placeholder="Optional">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- NOTES -->
+    <div class="card shadow-sm p-3 mb-4">
+      <div class="card-body">
+        <label class="form-label fw-semibold">Notes</label>
+        <textarea name="notes" class="form-control" rows="2" maxlength="2000" placeholder="Internal remarks (optional)"><%= val(ret.notes) %></textarea>
+      </div>
+    </div>
+
+    <div class="text-end mt-4">
+      <a href="<%= isEdit ? '/after-sales/returns/' + ret._id : party.href %>" class="btn btn-secondary me-2">Cancel</a>
+      <button class="btn btn-primary" <%= lines.length ? '' : 'disabled' %>><%= isEdit ? 'Save Changes' : 'Create Return' %></button>
+    </div>
+  </form>
+  <% } %>
+</div>
+
+<% if (party) { %>
+<script>
+  (function () {
+    const inputs = [...document.querySelectorAll('.return-qty')];
+    const fmt = (v) => v.toLocaleString('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 });
+    function recalc() {
+      let qty = 0;
+      let value = 0;
+      inputs.forEach(i => {
+        const q = parseInt(i.value, 10) || 0;
+        qty += q;
+        value += q * (parseFloat(i.dataset.price) || 0);
+      });
+      const qtyEl = document.getElementById('totalQty');
+      if (qtyEl) qtyEl.textContent = qty;
+      const valueEl = document.getElementById('totalValue');
+      if (valueEl) valueEl.textContent = fmt(value);
+    }
+    inputs.forEach(i => i.addEventListener('input', recalc));
+    recalc();
+
+    // Items depend on the invoice, so switching it reloads the form
+    const invoiceSelect = document.getElementById('invoiceSelect');
+    if (invoiceSelect) {
+      invoiceSelect.addEventListener('change', () => {
+        const entered = inputs.some(i => parseInt(i.value, 10) > 0);
+        if (entered && !confirm('Changing the invoice reloads the items and clears the quantities entered. Continue?')) {
+          invoiceSelect.value = '<%= invoiceId || 'none' %>';
+          return;
+        }
+        location.href = '<%- reloadBase %>invoice=' + encodeURIComponent(invoiceSelect.value);
+      });
+    }
+  })();
+</script>
+<% } %>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

@@ -73,6 +73,7 @@ const subAssemblyRoutes = require('./routes/subAssemblies');
 const productionRoutes = require('./routes/productions');
 const ordersRouter = require('./routes/orders');
 const warehouseRouter = require('./routes/warehouse');
+const afterSalesRouter = require('./routes/afterSales');
 
 // Signed in but no module access at all
 app.get('/no-access', require('./middlewares/auth').isLoggedIn, (req, res) => {
@@ -100,6 +101,7 @@ app.use('/production/sub-assemblies', subAssemblyRoutes);
 app.use('/production/products', productsRouter);
 app.use('/production/productions', productionRoutes);
 app.use('/warehouse', warehouseRouter);
+app.use('/after-sales', afterSalesRouter);
 
 // --- Seeds at startup ---
 (async () => {

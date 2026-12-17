@@ -1,0 +1,515 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Return Detail - <%= ret.returnNo %></title>
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
+  <%- include('_styles') %>
+</head>
+
+<body>
+<%- include('../partials/navbar', { user, activePage }) %>
+
+<%
+  const formatDate = (value, includeTime = false) => {
+    if (!value) return '-';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '-';
+    return date.toLocaleString('en-IN', {
+      timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: 'numeric',
+      ...(includeTime ? { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true } : {})
+    }).replace(' am', ' AM').replace(' pm', ' PM');
+  };
+  const money = (v) => Number(v || 0).toLocaleString('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 });
+  const c = ret.customer || {};
+  const inspected = ret.status === 'RECEIVED' || ret.status === 'CLOSED' || (ret.status === 'CANCELLED' && ret.receivedAt);
+  const good = ret.items.reduce((s, i) => s + (i.goodQty || 0), 0);
+  const damaged = ret.items.reduce((s, i) => s + (i.damagedQty || 0), 0);
+  const cn = ret.creditNote && ret.creditNote.number ? ret.creditNote : null;
+  const isMarketplace = ret.channel === 'AMAZON' || ret.channel === 'FLIPKART';
+  const canEdit = can('returns', 'edit');
+  const canCancel = can('returns', 'delete') && (ret.status === 'REQUESTED' || ret.status === 'RECEIVED');
+  const pricesAreInvoice = !!ret.invoice;
+%>
+
+<div class="container py-5">
+
+  <% if (query.success) { %>
+    <div class="alert alert-success alert-dismissible fade show"><%= query.success %>
+      <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+  <% } %>
+  <% if (query.error) { %>
+    <div class="alert alert-danger alert-dismissible fade show"><%= query.error %>
+      <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+  <% } %>
+
+  <!-- HEADER -->
+  <div class="card shadow-sm mb-4">
+    <div class="card-body">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+          <h4 class="mb-1"><%= ret.returnNo %></h4>
+          <div class="text-muted small">Return Details</div>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <span class="badge channel-badge-<%= ret.channel %>"><%= AS_CHANNEL_LABELS[ret.channel] %></span>
+          <span class="badge <%= RETURN_STATUS_BADGES[ret.status] %>"><%= RETURN_STATUS_LABELS[ret.status] %></span>
+        </div>
+      </div>
+
+      <div class="row g-3 mt-2">
+        <div class="col-md-3">
+          <small class="text-muted">Created By</small>
+          <div><%= ret.createdBy ? ret.createdBy.fullName : '-' %></div>
+        </div>
+        <div class="col-md-3">
+          <small class="text-muted">Created At</small>
+          <div><%= formatDate(ret.createdAt, true) %></div>
+        </div>
+        <div class="col-md-3">
+          <small class="text-muted">Updated By</small>
+          <div><%= ret.updatedBy ? ret.updatedBy.fullName : '-' %></div>
+        </div>
+        <div class="col-md-3">
+          <small class="text-muted">Updated At</small>
+          <div><%= formatDate(ret.updatedAt, true) %></div>
+        </div>
+      </div>
+
+      <hr>
+
+      <div class="row g-3 align-items-start">
+        <div class="col-12 col-sm-6 col-lg-3">
+          <small class="text-muted d-block mb-1">Return Date</small>
+          <div><%= formatDate(ret.returnDate) %></div>
+        </div>
+        <div class="col-12 col-sm-6 col-lg-3">
+          <small class="text-muted d-block mb-1"><%= ret.kind === 'ORDER' ? 'Order' : 'Lead' %></small>
+          <div>
+            <% if (partyHref) { %><a href="<%= partyHref %>" class="text-decoration-none"><%= ret.partyLabel %></a><% } else { %><%= ret.partyLabel %><% } %>
+          </div>
+        </div>
+        <div class="col-12 col-sm-6 col-lg-3">
+          <small class="text-muted d-block mb-1"><%= isMarketplace ? AS_CHANNEL_LABELS[ret.channel] + ' Invoice' : 'Against Invoice' %></small>
+          <div><%= ret.invoiceNo || '-' %></div>
+        </div>
+        <div class="col-12 col-sm-6 col-lg-3">
+          <small class="text-muted d-block mb-1">Reason</small>
+          <div><%= RETURN_REASONS[ret.reason] || ret.reason %></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SUMMARY CARDS -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+      <div class="card shadow-sm summary-card">
+        <div class="card-body">
+          <div class="summary-label">Units Returned</div>
+          <div class="summary-value"><%= ret.totalQty %></div>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card shadow-sm summary-card">
+        <div class="card-body">
+          <div class="summary-label">Good (Back in Stock)</div>
+          <div class="summary-value <%= inspected ? 'text-success' : '' %>"><%= inspected ? good : '-' %></div>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card shadow-sm summary-card">
+        <div class="card-body">
+          <div class="summary-label">Damaged</div>
+          <div class="summary-value <%= inspected && damaged ? 'text-danger' : '' %>"><%= inspected ? damaged : '-' %></div>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card shadow-sm summary-card">
+        <div class="card-body">
+          <div class="summary-label"><%= ret.refund && ret.refund.mode ? 'Refunded' : (cn ? 'Credit Note Value' : 'Items Value') %></div>
+          <div class="summary-value"><%= money(ret.refund && ret.refund.mode ? ret.refund.amount : (cn ? cn.grandTotal : itemsValue)) %></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-4 mb-4">
+    <!-- CUSTOMER -->
+    <div class="col-lg-6">
+      <div class="card shadow-sm h-100">
+        <div class="card-body">
+          <h5 class="mb-3">Customer</h5>
+          <div class="fw-semibold"><%= c.name || '-' %></div>
+          <% if (c.address) { %><div><%= c.address %></div><% } %>
+          <% if (c.city || c.state || c.pincode) { %>
+            <div><%= [c.city, c.state].filter(Boolean).join(', ') %><%= c.pincode ? ' - ' + c.pincode : '' %></div>
+          <% } %>
+          <div class="mt-2"><small class="text-muted">Phone:</small> <%= c.phone || '-' %></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PICKUP & REASON -->
+    <div class="col-lg-6">
+      <div class="card shadow-sm h-100">
+        <div class="card-body">
+          <h5 class="mb-3">Pickup &amp; Reason</h5>
+          <div class="row g-3">
+            <div class="col-sm-6">
+              <small class="text-muted d-block">Courier / Transporter</small>
+              <div><%= ret.courierName || '-' %></div>
+            </div>
+            <div class="col-sm-6">
+              <small class="text-muted d-block">AWB / Tracking No.</small>
+              <div class="text-break"><%= ret.trackingNo || '-' %></div>
+            </div>
+            <div class="col-12">
+              <small class="text-muted d-block">Reason Details</small>
+              <div><%= ret.reasonDetails || '-' %></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ITEMS -->
+  <div class="card shadow-sm mb-4">
+    <div class="card-body">
+      <h5 class="mb-3">Items Returned</h5>
+      <div class="table-responsive">
+        <table class="table table-bordered table-sm align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Item</th>
+              <th>Colour</th>
+              <th class="text-end">Qty</th>
+              <th class="text-end">Good</th>
+              <th class="text-end">Damaged</th>
+              <th class="text-end"><%= pricesAreInvoice ? 'Unit Price (excl. GST)' : 'Price Paid / Unit' %></th>
+              <th class="text-end">Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% ret.items.forEach(i => { %>
+              <tr>
+                <td>
+                  <% if (i.itemType !== 'Chair') { %><span class="badge bg-info text-dark me-1"><%= ITEM_TYPE_LABELS[i.itemType] %></span><% } %>
+                  <%= i.name %>
+                </td>
+                <td><%= i.colorName || '-' %></td>
+                <td class="text-end"><%= i.quantity %></td>
+                <td class="text-end"><%= inspected ? i.goodQty : '-' %></td>
+                <td class="text-end"><%= inspected ? i.damagedQty : '-' %></td>
+                <td class="text-end"><%= money(i.unitPrice) %></td>
+                <td class="text-end fw-semibold"><%= money((i.unitPrice || 0) * i.quantity) %></td>
+              </tr>
+            <% }) %>
+          </tbody>
+          <tfoot class="table-light">
+            <tr>
+              <th colspan="2" class="text-end">Total</th>
+              <th class="text-end"><%= ret.totalQty %></th>
+              <th class="text-end"><%= inspected ? good : '-' %></th>
+              <th class="text-end"><%= inspected ? damaged : '-' %></th>
+              <th></th>
+              <th class="text-end"><%= money(itemsValue) %></th>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- RECEIPT & INSPECTION -->
+  <div class="card shadow-sm mb-4">
+    <div class="card-body">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="mb-0">Goods Receipt &amp; Inspection</h5>
+        <% if (inspected) { %><span class="badge bg-success">Received</span><% } else if (ret.status === 'REQUESTED') { %><span class="badge bg-warning text-dark">Awaiting Goods</span><% } %>
+      </div>
+
+      <% if (inspected) { %>
+        <div class="row g-3">
+          <div class="col-md-4">
+            <small class="text-muted d-block">Received On</small>
+            <div><%= formatDate(ret.receivedAt) %></div>
+          </div>
+          <div class="col-md-4">
+            <small class="text-muted d-block">Good / Damaged</small>
+            <div><%= good %> good · <%= damaged %> damaged</div>
+          </div>
+          <div class="col-md-4">
+            <small class="text-muted d-block">Inspection Notes</small>
+            <div><%= ret.inspectionNotes || '-' %></div>
+          </div>
+        </div>
+        <p class="small text-muted mt-3 mb-0">
+          <%= ret.status === 'CANCELLED' ? 'The return was cancelled, so the good units were taken back out of stock.' : 'Good units were added back to stock; damaged units were not.' %>
+        </p>
+      <% } else if (ret.status === 'REQUESTED' && canEdit) { %>
+        <form method="POST" action="/after-sales/returns/<%= ret._id %>/receive">
+          <p class="small text-muted">Inspect the returned goods. Good units go back into stock; the rest are recorded as damaged.</p>
+          <div class="table-responsive mb-3">
+            <table class="table table-bordered table-sm align-middle mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th>Item</th>
+                  <th class="text-end">Returned</th>
+                  <th style="width:150px">Good</th>
+                  <th class="text-end" style="width:110px">Damaged</th>
+                </tr>
+              </thead>
+              <tbody>
+                <% ret.items.forEach(i => { %>
+                  <tr>
+                    <td><%= i.name %><%= i.colorName ? ' (' + i.colorName + ')' : '' %></td>
+                    <td class="text-end"><%= i.quantity %></td>
+                    <td>
+                      <input type="number" class="form-control form-control-sm good-qty" name="good[<%= i._id %>]"
+                        min="0" max="<%= i.quantity %>" step="1" value="<%= i.quantity %>" data-qty="<%= i.quantity %>" required>
+                    </td>
+                    <td class="text-end damaged-qty">0</td>
+                  </tr>
+                <% }) %>
+              </tbody>
+            </table>
+          </div>
+          <div class="row g-3">
+            <div class="col-md-3">
+              <label class="form-label text-muted small fw-semibold">Received On</label>
+              <input type="date" name="receivedAt" class="form-control" value="<%= todayInput %>" min="<%= toDateInput(ret.returnDate) %>" max="<%= todayInput %>">
+            </div>
+            <div class="col-md-9">
+              <label class="form-label text-muted small fw-semibold">Inspection Notes</label>
+              <input type="text" name="inspectionNotes" class="form-control" maxlength="1000" placeholder="Condition of the goods, packaging, missing parts (optional)">
+            </div>
+          </div>
+          <% if (ret.invoice) { %>
+            <p class="small text-muted mt-3 mb-0">A credit note against <strong><%= ret.invoiceNo %></strong> will be issued for all <%= ret.totalQty %> returned unit(s).</p>
+          <% } %>
+          <div class="d-flex justify-content-end gap-2 mt-3">
+            <% if (canCancel) { %>
+              <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#cancelModal">Cancel Return</button>
+            <% } %>
+            <button type="submit" class="btn btn-sm btn-outline-success">Receive Goods</button>
+          </div>
+        </form>
+      <% } else if (ret.status === 'REQUESTED') { %>
+        <p class="text-muted mb-0">Waiting for the goods to reach the warehouse.</p>
+      <% } else { %>
+        <p class="text-muted mb-0">Cancelled before the goods were received.</p>
+      <% } %>
+    </div>
+  </div>
+
+  <!-- CREDIT NOTE -->
+  <div class="card shadow-sm mb-4">
+    <div class="card-body">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="mb-0">Credit Note</h5>
+        <% if (cn) { %>
+          <span class="badge <%= cn.status === 'CANCELLED' ? 'bg-danger' : 'bg-success' %>"><%= cn.status === 'CANCELLED' ? 'Cancelled' : 'Issued' %></span>
+        <% } %>
+      </div>
+      <% if (cn) { %>
+        <div class="row g-3">
+          <div class="col-md-3">
+            <small class="text-muted d-block">Credit Note No</small>
+            <div class="fw-semibold"><%= cn.number %></div>
+            <div class="small text-muted"><%= cn.gstEnabled ? 'GST series' : 'Non-GST series' %></div>
+          </div>
+          <div class="col-md-3">
+            <small class="text-muted d-block">Date</small>
+            <div><%= formatDate(cn.date) %></div>
+          </div>
+          <div class="col-md-3">
+            <small class="text-muted d-block">Against Invoice</small>
+            <div><%= ret.invoiceNo %><%= ret.invoice && ret.invoice.invoiceDate ? ' · ' + formatDate(ret.invoice.invoiceDate) : '' %></div>
+          </div>
+          <div class="col-md-3">
+            <small class="text-muted d-block">Taxable · GST · Total</small>
+            <div><%= money(cn.taxableAmount) %> · <%= money(cn.gstAmount) %> · <strong><%= money(cn.grandTotal) %></strong></div>
+          </div>
+        </div>
+        <% if (cn.status === 'CANCELLED') { %>
+          <p class="small text-muted mt-3 mb-0">Cancelled on <%= formatDate(cn.cancelledAt) %> along with the return. The number is not reused.</p>
+        <% } %>
+      <% } else if (isMarketplace) { %>
+        <p class="text-muted mb-0"><%= AS_CHANNEL_LABELS[ret.channel] %> issues the credit note to the buyer, so none is created here.</p>
+      <% } else if (ret.invoice && ret.status === 'REQUESTED') { %>
+        <p class="text-muted mb-0">Issued automatically against <strong><%= ret.invoiceNo %></strong> when the goods are received.</p>
+      <% } else { %>
+        <p class="text-muted mb-0">No credit note — this return isn't against a tax invoice<%= ret.invoice && ret.status !== 'REQUESTED' ? ' (the invoice was deleted before the goods were received)' : '' %>.</p>
+      <% } %>
+    </div>
+  </div>
+
+  <!-- REFUND -->
+  <div class="card shadow-sm mb-4">
+    <div class="card-body">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="mb-0">Refund</h5>
+        <% if (ret.status === 'CLOSED') { %><span class="badge bg-success">Closed</span><% } %>
+      </div>
+
+      <% if (ret.status === 'CLOSED' && ret.refund) { %>
+        <div class="row g-3">
+          <div class="col-md-3">
+            <small class="text-muted d-block">Mode</small>
+            <div><%= REFUND_MODE_LABELS[ret.refund.mode] || ret.refund.mode %></div>
+          </div>
+          <div class="col-md-3">
+            <small class="text-muted d-block">Amount</small>
+            <div class="fw-semibold"><%= money(ret.refund.amount) %></div>
+          </div>
+          <div class="col-md-3">
+            <small class="text-muted d-block">Date</small>
+            <div><%= formatDate(ret.refund.date) %></div>
+          </div>
+          <div class="col-md-3">
+            <small class="text-muted d-block">Reference</small>
+            <div class="text-break"><%= ret.refund.reference || '-' %></div>
+          </div>
+          <% if (ret.refund.notes) { %>
+            <div class="col-12">
+              <small class="text-muted d-block">Notes</small>
+              <div><%= ret.refund.notes %></div>
+            </div>
+          <% } %>
+        </div>
+      <% } else if (ret.status === 'RECEIVED' && canEdit) { %>
+        <form method="POST" action="/after-sales/returns/<%= ret._id %>/close">
+          <div class="row g-3">
+            <div class="col-md-3">
+              <label class="form-label text-muted small fw-semibold">Refund Mode</label>
+              <select name="refundMode" id="refundMode" class="form-select" required>
+                <option value="">Select Mode</option>
+                <% refundModes.forEach(m => { %>
+                  <option value="<%= m %>" <%= isMarketplace && m === 'MARKETPLACE' ? 'selected' : '' %>><%= REFUND_MODE_LABELS[m] %></option>
+                <% }) %>
+              </select>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label text-muted small fw-semibold">Amount</label>
+              <div class="input-group">
+                <span class="input-group-text">₹</span>
+                <input type="number" name="refundAmount" id="refundAmount" class="form-control" min="0" step="0.01" value="<%= refundSuggestion %>">
+              </div>
+              <div class="form-text"><%= cn ? 'Credit note total' : 'Value of the returned items' %>: <%= money(refundSuggestion) %></div>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label text-muted small fw-semibold">Refund Date</label>
+              <input type="date" name="refundDate" class="form-control" value="<%= todayInput %>" min="<%= toDateInput(ret.receivedAt) %>" max="<%= todayInput %>">
+            </div>
+            <div class="col-md-3">
+              <label class="form-label text-muted small fw-semibold">Reference</label>
+              <input type="text" name="refundReference" class="form-control" maxlength="100" placeholder="UTR / cheque no. (optional)">
+            </div>
+            <div class="col-12">
+              <label class="form-label text-muted small fw-semibold">Notes</label>
+              <input type="text" name="refundNotes" class="form-control" maxlength="500" placeholder="Optional">
+            </div>
+          </div>
+          <div class="d-flex justify-content-end gap-2 mt-3">
+            <% if (canCancel) { %>
+              <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#cancelModal">Cancel Return</button>
+            <% } %>
+            <button type="submit" class="btn btn-sm btn-outline-success">Record Refund &amp; Close</button>
+          </div>
+        </form>
+      <% } else if (ret.status === 'REQUESTED') { %>
+        <p class="text-muted mb-0">Record the refund after the goods are received.</p>
+      <% } else if (ret.status === 'CANCELLED') { %>
+        <p class="text-muted mb-0">No refund — the return was cancelled.</p>
+      <% } else { %>
+        <p class="text-muted mb-0">Waiting for the refund to be recorded.</p>
+      <% } %>
+    </div>
+  </div>
+
+  <% if (ret.status === 'CANCELLED') { %>
+    <!-- CANCELLATION -->
+    <div class="card shadow-sm mb-4">
+      <div class="card-body">
+        <h5 class="mb-3">Cancellation</h5>
+        <div class="row g-3">
+          <div class="col-md-4">
+            <small class="text-muted d-block">Cancelled On</small>
+            <div><%= formatDate(ret.cancelledAt, true) %></div>
+          </div>
+          <div class="col-md-8">
+            <small class="text-muted d-block">Reason</small>
+            <div><%= ret.cancelReason || '-' %></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  <% } %>
+
+  <!-- NOTES -->
+  <% if (ret.notes) { %>
+    <div class="card shadow-sm mb-4">
+      <div class="card-body">
+        <h5 class="mb-3">Notes</h5>
+        <div class="border rounded p-3 bg-light"><%= ret.notes %></div>
+      </div>
+    </div>
+  <% } %>
+
+  <!-- ACTIONS -->
+  <% if (ret.status === 'REQUESTED' && canEdit) { %>
+    <div class="d-flex justify-content-end">
+      <a href="/after-sales/returns/<%= ret._id %>/edit" class="btn btn-primary">Edit Return</a>
+    </div>
+  <% } %>
+
+</div>
+
+<% if (canCancel) { %>
+  <%- include('_cancelModal', {
+    fixedAction: '/after-sales/returns/' + ret._id + '/cancel', fixedName: ret.returnNo,
+    modalTitle: 'Cancel Return', what: 'return',
+    effect: ret.status === 'RECEIVED'
+      ? 'The ' + good + ' good unit(s) are taken back out of stock' + (cn && cn.status === 'ACTIVE' ? ' and credit note ' + cn.number + ' is cancelled' : '') + '.'
+      : 'Nothing has been received yet, so stock is not affected.'
+  }) %>
+<% } %>
+
+<script>
+  document.querySelectorAll('.good-qty').forEach(input => {
+    const update = () => {
+      const qty = parseInt(input.dataset.qty, 10) || 0;
+      const good = Math.min(Math.max(parseInt(input.value, 10) || 0, 0), qty);
+      input.closest('tr').querySelector('.damaged-qty').textContent = qty - good;
+    };
+    input.addEventListener('input', update);
+    update();
+  });
+  const refundMode = document.getElementById('refundMode');
+  if (refundMode) {
+    const amount = document.getElementById('refundAmount');
+    const suggested = amount.value;
+    const sync = () => {
+      const none = refundMode.value === 'NO_REFUND';
+      if (none) amount.value = 0;
+      else if (amount.disabled) amount.value = suggested;
+      amount.disabled = none;
+    };
+    refundMode.addEventListener('change', sync);
+    sync();
+  }
+</script>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

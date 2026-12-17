@@ -6,6 +6,9 @@ const SparePart = require('../models/SparePart');
 const SubAssembly = require('../models/SubAssembly');
 const WhatsappNumber = require('../models/WhatsappNumber');
 const Chat = require('../models/Chat');
+const SalesReturn = require('../models/SalesReturn');
+const Replacement = require('../models/Replacement');
+const { viewLabels: afterSalesLabels } = require('../utils/afterSales');
 const { getSheetRows } = require('../utils/googleSheets'); // optional, used by import
 const mongoose = require('mongoose');
 const multer = require("multer");
@@ -447,6 +450,11 @@ exports.getLead = async (req, res) => {
     lead.canEdit = req.can('leads', 'edit') && (req.can('leads', 'all') ||
                    !!(assignedId && assignedId === sessionId.toString()));
 
+    const [returns, replacements] = await Promise.all([
+      req.can('returns', 'view') ? SalesReturn.find({ lead: lead._id }).sort({ returnDate: -1, _id: -1 }).lean() : [],
+      req.can('replacements', 'view') ? Replacement.find({ lead: lead._id }).sort({ replacementDate: -1, _id: -1 }).lean() : []
+    ]);
+
     console.log("DEBUG session check:", {
       hasReplied: lead.hasReplied,
       lastInboundAt: lead.lastInboundAt,
@@ -457,6 +465,7 @@ exports.getLead = async (req, res) => {
 
     res.render('leads/detail', {
       lead,
+      afterSales: { returns, replacements, labels: afterSalesLabels() },
       assignableUsers: users,
       whatsappNumbers,
       chats,

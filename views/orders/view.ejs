@@ -452,6 +452,13 @@
     </div>
   </div>
 
+  <!-- RETURNS & REPLACEMENTS -->
+  <%- include('../afterSales/_linkedCard', {
+    newQuery: 'order=' + order._id,
+    allowNew: ['SHIPPED', 'DELIVERED', 'RETURNED'].includes(order.status),
+    disabledTitle: 'Available once the order has shipped'
+  }) %>
+
   <!-- NOTES -->
   <div class="card shadow-sm mb-4">
     <div class="card-body">

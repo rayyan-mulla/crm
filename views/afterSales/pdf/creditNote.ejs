@@ -1,0 +1,148 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title><%= cn.number %> - Credit Note</title>
+  <%- include('../../warehouse/pdf/_styles') %>
+  <style>
+    .watermark {
+      position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(-35deg);
+      font-size: 90px; font-weight: 700; color: rgba(200, 0, 0, 0.15); z-index: 9999; white-space: nowrap; pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+<%
+  const b = cn.billingAddress || {};
+  const c = ret.customer || {};
+  const money = (v) => '₹' + Number(v || 0).toFixed(2);
+  const gst = cn.gstBreakup || {};
+  const discountLabel = cn.discountType === 'PERCENT'
+    ? `Discount @${Number(cn.discountValue).toLocaleString('en-IN', { maximumFractionDigits: 2 })}% (as on invoice)`
+    : 'Discount';
+  const invoiceDate = ret.invoice && ret.invoice.invoiceDate ? fmtDate(ret.invoice.invoiceDate) : '-';
+%>
+
+<% if (cn.status === 'CANCELLED') { %>
+  <div class="watermark">CANCELLED</div>
+<% } %>
+
+<table class="section">
+  <tr>
+    <td width="50%" class="compact-text">
+      <span class="sub-heading">Issued By</span>
+      <%- include('../../warehouse/pdf/_company') %><br />
+      <strong>PAN:</strong> AASCM1392C
+    </td>
+    <td width="50%" class="compact-text">
+      <strong>Credit Note No:</strong> <%= cn.number %><br />
+      <strong>Date:</strong> <%= fmtDate(cn.date) %><br />
+      <strong>Original Invoice No:</strong> <%= ret.invoiceNo || '-' %><br />
+      <strong>Invoice Date:</strong> <%= invoiceDate %><br />
+      <strong>Return No:</strong> <%= ret.returnNo %><br />
+      <strong>Reason:</strong> Sales return — <%= RETURN_REASONS[ret.reason] || ret.reason %>
+    </td>
+  </tr>
+</table>
+
+<table class="section">
+  <tr>
+    <td width="50%" class="compact-text">
+      <span class="sub-heading">Bill To</span>
+      <strong><%= b.name || c.name || '-' %></strong><br />
+      <% if (b.line1) { %><%= [b.line1, b.line2].filter(Boolean).join(', ') %><br /><% } %>
+      <% if (b.city || b.state || b.pincode) { %><%= [b.city, b.state].filter(Boolean).join(', ') %><%= b.pincode ? ' - ' + b.pincode : '' %><br /><% } %>
+      <strong>Phone:</strong> <%= b.phone || c.phone || '-' %><br />
+      <strong>GSTIN:</strong> <%= b.gstin || 'N/A' %>
+    </td>
+    <td width="50%" class="compact-text">
+      <span class="sub-heading">Goods Returned From</span>
+      <strong><%= c.name || '-' %></strong><br />
+      <% if (c.address) { %><%= c.address %><br /><% } %>
+      <% if (c.city || c.state || c.pincode) { %><%= [c.city, c.state].filter(Boolean).join(', ') %><%= c.pincode ? ' - ' + c.pincode : '' %><br /><% } %>
+      <strong><%= ret.kind === 'ORDER' ? 'Order' : 'Reference' %>:</strong> <%= ret.partyLabel %>
+    </td>
+  </tr>
+</table>
+
+<table class="section">
+  <thead>
+    <tr>
+      <th width="5%">#</th>
+      <th>Description</th>
+      <th width="12%">HSN Code</th>
+      <th width="15%" class="text-right">Unit Price</th>
+      <th width="8%" class="text-center">Qty</th>
+      <th width="15%" class="text-right">Amount</th>
+    </tr>
+  </thead>
+  <tbody>
+    <% ret.items.forEach((i, idx) => { %>
+      <tr>
+        <td class="text-center"><%= idx + 1 %></td>
+        <td><%= i.name %><%= i.colorName ? ' - ' + i.colorName : '' %></td>
+        <td><%= i.hsnCode || '-' %></td>
+        <td class="text-right"><%= money(i.unitPrice) %></td>
+        <td class="text-center"><%= i.quantity %></td>
+        <td class="text-right"><%= money((i.unitPrice || 0) * i.quantity) %></td>
+      </tr>
+    <% }) %>
+  </tbody>
+</table>
+
+<table class="section">
+  <tr>
+    <td class="text-right text-bold">Sub Total</td>
+    <td class="text-right" width="18%"><%= money(cn.subTotal) %></td>
+  </tr>
+  <% if (cn.discountAmount > 0) { %>
+    <tr>
+      <td class="text-right"><%= discountLabel %></td>
+      <td class="text-right">- <%= money(cn.discountAmount) %></td>
+    </tr>
+    <tr>
+      <td class="text-right text-bold">Taxable Amount</td>
+      <td class="text-right"><%= money(cn.taxableAmount) %></td>
+    </tr>
+  <% } %>
+  <% if (cn.gstType === 'IGST') { %>
+    <tr>
+      <td class="text-right">IGST @18%</td>
+      <td class="text-right"><%= money(gst.igst) %></td>
+    </tr>
+  <% } else if (cn.gstType === 'CGST_SGST') { %>
+    <tr>
+      <td class="text-right">CGST @9%</td>
+      <td class="text-right"><%= money(gst.cgst) %></td>
+    </tr>
+    <tr>
+      <td class="text-right">SGST @9%</td>
+      <td class="text-right"><%= money(gst.sgst) %></td>
+    </tr>
+  <% } %>
+  <tr>
+    <th class="text-right">Total Credit</th>
+    <th class="text-right"><%= money(cn.grandTotal) %></th>
+  </tr>
+  <tr>
+    <td colspan="2" class="text-right"><strong>Amount in Words:</strong> <%= amountInWords(cn.grandTotal) %></td>
+  </tr>
+</table>
+
+<table class="section">
+  <tr>
+    <td width="60%" class="compact-text" style="font-size: 10px">
+      This credit note is issued against invoice <%= ret.invoiceNo || '-' %> for goods returned by the customer
+      (<%= ret.totalQty %> unit(s), return <%= ret.returnNo %>).
+      <%= cn.gstEnabled ? 'The tax shown is reduced from the output tax of the original invoice.' : 'No GST was charged on the original invoice.' %>
+    </td>
+    <td width="40%" class="sign-box">
+      <img src="<%= signBase64 %>" class="signature" alt="Signature" /><br />
+      <strong>For Marziya Innovations Pvt. Ltd.</strong><br />
+      <span class="muted">Authorised Signatory</span>
+    </td>
+  </tr>
+</table>
+
+</body>
+</html>

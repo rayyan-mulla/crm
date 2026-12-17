@@ -1,0 +1,83 @@
+<!-- ORDER / LEAD PICKER (expects formUrl, pickerHelp) — picking a result reloads the form for it -->
+<div class="card shadow-sm p-3 mb-4">
+  <div class="card-header bg-white border-0">
+    <h5 class="mb-0">Select Order or Lead</h5>
+  </div>
+  <div class="card-body">
+    <div class="row g-2">
+      <div class="col-md-8 party-search">
+        <input type="text" id="partySearch" class="form-control" autocomplete="off"
+          placeholder="Search order ID, customer name, city or phone">
+        <div class="party-results list-group shadow-sm d-none" id="partyResults"></div>
+      </div>
+      <div class="col-md-4">
+        <select id="partyType" class="form-select">
+          <option value="">Orders &amp; Leads</option>
+          <option value="ORDER">Marketplace Orders</option>
+          <option value="LEAD">B2B Leads</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-text"><%= pickerHelp %></div>
+  </div>
+</div>
+
+<script>
+  (function () {
+    const input = document.getElementById('partySearch');
+    const typeSelect = document.getElementById('partyType');
+    const box = document.getElementById('partyResults');
+    const badgeClass = { B2B: 'channel-badge-B2B', AMAZON: 'channel-badge-AMAZON', FLIPKART: 'channel-badge-FLIPKART', SHOPIFY: 'channel-badge-SHOPIFY' };
+    const channelLabel = { B2B: 'B2B', AMAZON: 'Amazon', FLIPKART: 'Flipkart', SHOPIFY: 'Shopify' };
+    let timer = null;
+    let seq = 0;
+
+    function el(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    }
+
+    async function search() {
+      const mine = ++seq;
+      const params = new URLSearchParams({ q: input.value.trim(), type: typeSelect.value });
+      try {
+        const res = await fetch('/after-sales/party-search?' + params.toString(), { headers: { Accept: 'application/json' } });
+        const data = await res.json();
+        if (mine !== seq) return;
+        render(data.results || []);
+      } catch (e) {
+        render([]);
+      }
+    }
+
+    function render(results) {
+      box.textContent = '';
+      if (!results.length) {
+        box.appendChild(el('div', 'list-group-item text-muted small', 'No matching shipped orders or B2B leads.'));
+      }
+      results.forEach(p => {
+        const item = el('button', 'list-group-item list-group-item-action');
+        item.type = 'button';
+        const top = el('div', 'd-flex align-items-center gap-2');
+        top.appendChild(el('span', 'badge ' + (badgeClass[p.channel] || 'bg-secondary'), channelLabel[p.channel] || p.channel));
+        top.appendChild(el('span', 'fw-semibold', p.label));
+        item.appendChild(top);
+        if (p.details) item.appendChild(el('div', 'small text-muted', p.details));
+        item.addEventListener('click', () => {
+          location.href = '<%= formUrl %>?' + (p.kind === 'ORDER' ? 'order=' : 'lead=') + encodeURIComponent(p.id);
+        });
+        box.appendChild(item);
+      });
+      box.classList.remove('d-none');
+    }
+
+    const schedule = () => { clearTimeout(timer); timer = setTimeout(search, 250); };
+    input.addEventListener('input', schedule);
+    input.addEventListener('focus', schedule);
+    typeSelect.addEventListener('change', search);
+    document.addEventListener('click', (e) => { if (!e.target.closest('.party-search')) box.classList.add('d-none'); });
+    input.focus();
+  })();
+</script>

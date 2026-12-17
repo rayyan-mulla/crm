@@ -541,6 +541,13 @@
   </div>
 </div>
 
+  <!-- Returns & Replacements -->
+  <%- include('../afterSales/_linkedCard', {
+    newQuery: 'lead=' + lead._id,
+    allowNew: true,
+    disabledTitle: ''
+  }) %>
+
   <!-- Assign & Status -->
   <div class="row mb-4">
     <div class="col-md-6">

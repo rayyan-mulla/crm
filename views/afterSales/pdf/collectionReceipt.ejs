@@ -1,0 +1,113 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title><%= rep.replacementNo %> - Collection Receipt</title>
+  <%- include('../../warehouse/pdf/_styles') %>
+</head>
+<body>
+<%
+  const s = rep.shipTo || {};
+  const collected = rep.collectionStatus === 'RECEIVED';
+  const good = rep.collectItems.reduce((sum, i) => sum + (i.goodQty || 0), 0);
+  const damaged = rep.collectItems.reduce((sum, i) => sum + (i.damagedQty || 0), 0);
+%>
+
+<% if (rep.status === 'CANCELLED') { %>
+  <div class="cancelled">CANCELLED on <%= fmtDate(rep.cancelledAt) %><%= rep.cancelReason ? ' — ' + rep.cancelReason : '' %></div>
+<% } %>
+
+<table class="section">
+  <tr>
+    <td width="50%" class="compact-text">
+      <span class="sub-heading">Collected From (Customer)</span>
+      <strong><%= s.name || '-' %></strong><br />
+      <% if (s.address) { %><%= s.address %><br /><% } %>
+      <% if (s.city || s.state || s.pincode) { %><%= [s.city, s.state].filter(Boolean).join(', ') %><%= s.pincode ? ' - ' + s.pincode : '' %><br /><% } %>
+      <strong>Phone:</strong> <%= s.phone || '-' %>
+    </td>
+    <td width="50%" class="compact-text">
+      <strong>Replacement No:</strong> <%= rep.replacementNo %><br />
+      <strong>Replacement Date:</strong> <%= fmtDate(rep.replacementDate) %><br />
+      <strong><%= rep.kind === 'ORDER' ? 'Order' : 'Lead' %>:</strong> <%= rep.partyLabel %><br />
+      <strong>Original Invoice:</strong> <%= rep.invoiceNo || '-' %><br />
+      <strong>Reason:</strong> <%= REPLACEMENT_REASONS[rep.reason] || rep.reason %><br />
+      <strong>Received at Warehouse:</strong> <%= collected ? fmtDate(rep.collectedAt) : 'Pending' %>
+    </td>
+  </tr>
+</table>
+
+<table class="section">
+  <tr>
+    <td class="compact-text">
+      <span class="sub-heading">Collected By</span>
+      <%- include('../../warehouse/pdf/_company') %>
+    </td>
+  </tr>
+</table>
+
+<table class="section">
+  <thead>
+    <tr>
+      <th width="5%">#</th>
+      <th width="15%">Type</th>
+      <th>Item</th>
+      <th width="16%">Colour</th>
+      <th width="9%" class="text-right">Qty</th>
+      <th width="9%" class="text-right">Good</th>
+      <th width="10%" class="text-right">Damaged</th>
+    </tr>
+  </thead>
+  <tbody>
+    <% rep.collectItems.forEach((i, idx) => { %>
+      <tr>
+        <td class="text-center"><%= idx + 1 %></td>
+        <td><%= ITEM_TYPE_LABELS[i.itemType] %></td>
+        <td><%= i.name %></td>
+        <td><%= i.colorName || '-' %></td>
+        <td class="text-right text-bold"><%= i.quantity %></td>
+        <td class="text-right"><%= collected ? i.goodQty : '-' %></td>
+        <td class="text-right"><%= collected ? i.damagedQty : '-' %></td>
+      </tr>
+    <% }) %>
+  </tbody>
+  <tfoot>
+    <tr>
+      <th colspan="4" class="text-right">Total</th>
+      <th class="text-right"><%= rep.collectQty %></th>
+      <th class="text-right"><%= collected ? good : '-' %></th>
+      <th class="text-right"><%= collected ? damaged : '-' %></th>
+    </tr>
+  </tfoot>
+</table>
+
+<table class="section">
+  <tr>
+    <td class="compact-text">
+      <strong>Replacement sent:</strong> <%= rep.items.map(i => `${lineLabel(i)} × ${i.quantity}`).join(', ') %>
+      <%= rep.shippedAt ? '(shipped ' + fmtDate(rep.shippedAt) + ')' : '' %><br />
+      <% if (collected && rep.collectionNotes) { %><strong>Inspection Notes:</strong> <%= rep.collectionNotes %><% } %>
+    </td>
+  </tr>
+</table>
+
+<table class="section">
+  <tr>
+    <td colspan="2" class="compact-text" style="font-size: 10px">
+      Acknowledgement of faulty goods collected from the customer against the replacement above. Not a tax document.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" class="sign-box">
+      <img src="<%= signBase64 %>" class="signature" alt="Signature" /><br />
+      <strong>For Marziya Innovations Pvt. Ltd.</strong>
+    </td>
+    <td width="50%" class="sign-box">
+      <strong>Handed Over By (Customer)</strong><br />
+      <span class="muted">Signature, Name &amp; Date</span>
+    </td>
+  </tr>
+</table>
+
+</body>
+</html>

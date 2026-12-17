@@ -1,0 +1,26 @@
+<!-- LINKED ORDER / LEAD (expects party, changeUrl or null) -->
+<% const pc = party.customer || {}; %>
+<div class="card shadow-sm p-3 mb-4">
+  <div class="card-header bg-white border-0 d-flex justify-content-between align-items-center">
+    <h5 class="mb-0">Linked <%= party.kind === 'ORDER' ? 'Order' : 'Lead' %></h5>
+    <% if (changeUrl) { %><a href="<%= changeUrl %>" class="btn btn-sm btn-outline-secondary">Change</a><% } %>
+  </div>
+  <div class="card-body">
+    <div class="row g-3">
+      <div class="col-md-4">
+        <small class="text-muted d-block mb-1"><%= party.kind === 'ORDER' ? 'Marketplace Order' : 'B2B Lead' %></small>
+        <span class="badge channel-badge-<%= party.channel %> me-1"><%= AS_CHANNEL_LABELS[party.channel] %></span>
+        <a href="<%= party.href %>" target="_blank" class="text-decoration-none fw-semibold"><%= party.label %></a>
+      </div>
+      <div class="col-md-4">
+        <small class="text-muted d-block mb-1">Customer</small>
+        <div class="fw-semibold"><%= pc.name || '-' %></div>
+        <div class="small text-muted"><%= pc.phone || '' %></div>
+      </div>
+      <div class="col-md-4">
+        <small class="text-muted d-block mb-1">Address</small>
+        <div class="small"><%= [pc.address, pc.city, pc.state].filter(Boolean).join(', ') || '-' %><%= pc.pincode ? ' - ' + pc.pincode : '' %></div>
+      </div>
+    </div>
+  </div>
+</div>

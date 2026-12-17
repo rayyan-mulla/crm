@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Replacement Detail - <%= rep.replacementNo %></title>
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
+  <%- include('_styles') %>
+</head>
+
+<body>
+<%- include('../partials/navbar', { user, activePage }) %>
+
+<%
+  const formatDate = (value, includeTime = false) => {
+    if (!value) return '-';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '-';
+    return date.toLocaleString('en-IN', {
+      timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: 'numeric',
+      ...(includeTime ? { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true } : {})
+    }).replace(' am', ' AM').replace(' pm', ' PM');
+  };
+  const s = rep.shipTo || {};
+  const canEdit = can('replacements', 'edit');
+  const canCancel = can('replacements', 'delete') && (rep.status === 'REQUESTED' || rep.status === 'DISPATCHED');
+  const shipped = rep.status === 'DISPATCHED' || rep.status === 'DELIVERED' || (rep.status === 'CANCELLED' && rep.shippedAt);
+  const collected = rep.collectionStatus === 'RECEIVED';
+  const collectGood = (rep.collectItems || []).reduce((sum, i) => sum + (i.goodQty || 0), 0);
+  const collectDamaged = (rep.collectItems || []).reduce((sum, i) => sum + (i.damagedQty || 0), 0);
+  const itemLabel = (i) => `${i.name}${i.colorName ? ' (' + i.colorName + ')' : ''}`;
+%>
+
+<div class="container py-5">
+
+  <% if (query.success) { %>
+    <div class="alert alert-success alert-dismissible fade show"><%= query.success %>
+      <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+  <% } %>
+  <% if (query.error) { %>
+    <div class="alert alert-danger alert-dismissible fade show"><%= query.error %>
+      <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+  <% } %>
+
+  <!-- HEADER -->
+  <div class="card shadow-sm mb-4">
+    <div class="card-body">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+          <h4 class="mb-1"><%= rep.replacementNo %></h4>
+          <div class="text-muted small">Replacement Details</div>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <span class="badge channel-badge-<%= rep.channel %>"><%= AS_CHANNEL_LABELS[rep.channel] %></span>
+          <span class="badge <%= REPLACEMENT_STATUS_BADGES[rep.status] %>"><%= REPLACEMENT_STATUS_LABELS[rep.status] %></span>
+        </div>
+      </div>
+
+      <div class="row g-3 mt-2">
+        <div class="col-md-3">
+          <small class="text-muted">Created By</small>
+          <div><%= rep.createdBy ? rep.createdBy.fullName : '-' %></div>
+        </div>
+        <div class="col-md-3">
+          <small class="text-muted">Created At</small>
+          <div><%= formatDate(rep.createdAt, true) %></div>
+        </div>
+        <div class="col-md-3">
+          <small class="text-muted">Updated By</small>
+          <div><%= rep.updatedBy ? rep.updatedBy.fullName : '-' %></div>
+        </div>
+        <div class="col-md-3">
+          <small class="text-muted">Updated At</small>
+          <div><%= formatDate(rep.updatedAt, true) %></div>
+        </div>
+      </div>
+
+      <hr>
+
+      <div class="row g-3 align-items-start">
+        <div class="col-12 col-sm-6 col-lg-3">
+          <small class="text-muted d-block mb-1">Replacement Date</small>
+          <div><%= formatDate(rep.replacementDate) %></div>
+        </div>
+        <div class="col-12 col-sm-6 col-lg-3">
+          <small class="text-muted d-block mb-1"><%= rep.kind === 'ORDER' ? 'Order' : 'Lead' %></small>
+          <div>
+            <% if (partyHref) { %><a href="<%= partyHref %>" class="text-decoration-none"><%= rep.partyLabel %></a><% } else { %><%= rep.partyLabel %><% } %>
+          </div>
+        </div>
+        <div class="col-12 col-sm-6 col-lg-3">
+          <small class="text-muted d-block mb-1">Original Invoice</small>
+          <div><%= rep.invoiceNo || '-' %></div>
+        </div>
+        <div class="col-12 col-sm-6 col-lg-3">
+          <small class="text-muted d-block mb-1">Reason</small>
+          <div><%= REPLACEMENT_REASONS[rep.reason] || rep.reason %></div>
+          <% if (rep.reasonDetails) { %><div class="small text-muted"><%= rep.reasonDetails %></div><% } %>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SUMMARY CARDS -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+      <div class="card shadow-sm summary-card">
+        <div class="card-body">
+          <div class="summary-label">Units to Send</div>
+          <div class="summary-value"><%= rep.totalQty %></div>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card shadow-sm summary-card">
+        <div class="card-body">
+          <div class="summary-label">Collect Back</div>
+          <div class="summary-value"><%= rep.collectBack ? rep.collectQty : 'No' %></div>
+          <% if (rep.collectBack) { %>
+            <span class="badge <%= COLLECTION_STATUS_BADGES[rep.collectionStatus] %>"><%= COLLECTION_STATUS_LABELS[rep.collectionStatus] %></span>
+          <% } %>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card shadow-sm summary-card">
+        <div class="card-body">
+          <div class="summary-label">Shipped On</div>
+          <div class="summary-value"><%= rep.shippedAt ? formatDate(rep.shippedAt) : '-' %></div>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card shadow-sm summary-card">
+        <div class="card-body">
+          <div class="summary-label">Delivered On</div>
+          <div class="summary-value"><%= rep.deliveredAt ? formatDate(rep.deliveredAt) : '-' %></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-4 mb-4">
+    <!-- SHIP TO -->
+    <div class="col-lg-6">
+      <div class="card shadow-sm h-100">
+        <div class="card-body">
+          <h5 class="mb-3">Ship To</h5>
+          <div class="fw-semibold"><%= s.name || '-' %></div>
+          <% if (s.address) { %><div><%= s.address %></div><% } %>
+          <% if (s.city || s.state || s.pincode) { %>
+            <div><%= [s.city, s.state].filter(Boolean).join(', ') %><%= s.pincode ? ' - ' + s.pincode : '' %></div>
+          <% } %>
+          <div class="mt-2"><small class="text-muted">Phone:</small> <%= s.phone || '-' %></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TRANSPORT -->
+    <div class="col-lg-6">
+      <div class="card shadow-sm h-100">
+        <div class="card-body">
+          <h5 class="mb-3">Courier, Vehicle &amp; Driver</h5>
+          <% if (shipped) { %>
+            <div class="row g-3">
+              <div class="col-sm-6">
+                <small class="text-muted d-block">Courier / Transporter</small>
+                <div><%= rep.courierName || '-' %></div>
+              </div>
+              <div class="col-sm-6">
+                <small class="text-muted d-block">AWB / LR / Tracking No.</small>
+                <div class="text-break"><%= rep.trackingNo || '-' %></div>
+              </div>
+              <div class="col-sm-6">
+                <small class="text-muted d-block">Vehicle</small>
+                <div><%= [rep.vehicleType, rep.vehicleNumber].filter(Boolean).join(' · ') || '-' %></div>
+              </div>
+              <div class="col-sm-6">
+                <small class="text-muted d-block">Driver</small>
+                <div><%= rep.driverName || '-' %><%= rep.driverPhone ? ' (' + rep.driverPhone + ')' : '' %></div>
+              </div>
+            </div>
+          <% } else { %>
+            <p class="text-muted mb-0">Entered when the replacement is shipped.</p>
+          <% } %>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ITEMS TO SEND -->
+  <div class="card shadow-sm mb-4">
+    <div class="card-body">
+      <h5 class="mb-3">Items to Send</h5>
+      <div class="table-responsive">
+        <table class="table table-bordered table-sm align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Type</th>
+              <th>Item</th>
+              <th>Colour</th>
+              <th class="text-end">Qty</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% rep.items.forEach(i => { %>
+              <tr>
+                <td><%= ITEM_TYPE_LABELS[i.itemType] %></td>
+                <td><%= i.name %></td>
+                <td><%= i.colorName || '-' %></td>
+                <td class="text-end fw-semibold"><%= i.quantity %></td>
+              </tr>
+            <% }) %>
+          </tbody>
+          <tfoot class="table-light">
+            <tr>
+              <th colspan="3" class="text-end">Total</th>
+              <th class="text-end"><%= rep.totalQty %></th>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- SHIPMENT -->
+  <div class="card shadow-sm mb-4">
+    <div class="card-body">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="mb-0"><%= rep.status === 'REQUESTED' ? 'Ship Replacement' : 'Delivery' %></h5>
+        <span class="badge <%= REPLACEMENT_STATUS_BADGES[rep.status] %>"><%= REPLACEMENT_STATUS_LABELS[rep.status] %></span>
+      </div>
+
+      <% if (rep.status === 'REQUESTED' && canEdit) { %>
+        <% if (shortages.length) { %>
+          <div class="alert alert-warning small">
+            <strong>Not enough stock to ship yet:</strong>
+            <ul class="mb-0 mt-1"><% shortages.forEach(p => { %><li><%= p %></li><% }) %></ul>
+          </div>
+        <% } %>
+        <form method="POST" action="/after-sales/replacements/<%= rep._id %>/ship">
+          <div class="row g-3">
+            <div class="col-md-4">
+              <label class="form-label text-muted small fw-semibold">Ship Date</label>
+              <input type="date" name="shippedAt" class="form-control" value="<%= todayInput %>" min="<%= toDateInput(rep.replacementDate) %>" max="<%= todayInput %>">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label text-muted small fw-semibold">Courier / Transporter</label>
+              <input type="text" name="courierName" class="form-control" maxlength="100" placeholder="e.g. Delhivery, VRL">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label text-muted small fw-semibold">AWB / LR / Tracking No.</label>
+              <input type="text" name="trackingNo" class="form-control" maxlength="100">
+            </div>
+            <div class="col-md-3">
+              <label class="form-label text-muted small fw-semibold">Vehicle Type</label>
+              <input type="text" name="vehicleType" class="form-control" list="vehicleTypes" maxlength="100" placeholder="e.g. Tempo">
+              <datalist id="vehicleTypes"><% vehicleTypes.forEach(v => { %><option value="<%= v %>"><% }) %></datalist>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label text-muted small fw-semibold">Vehicle Number</label>
+              <input type="text" name="vehicleNumber" class="form-control text-uppercase" maxlength="100" placeholder="e.g. MH12AB1234">
+            </div>
+            <div class="col-md-3">
+              <label class="form-label text-muted small fw-semibold">Driver Name</label>
+              <input type="text" name="driverName" class="form-control" maxlength="100">
+            </div>
+            <div class="col-md-3">
+              <label class="form-label text-muted small fw-semibold">Driver Phone</label>
+              <input type="text" name="driverPhone" class="form-control" maxlength="15">
+            </div>
+          </div>
+          <div class="form-text mt-2">Enter at least the courier name or the vehicle number. Shipping deducts the items from stock.</div>
+          <div class="d-flex justify-content-end gap-2 mt-3">
+            <% if (canCancel) { %>
+              <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#cancelModal">Cancel Replacement</button>
+            <% } %>
+            <button type="submit" class="btn btn-sm btn-outline-success" <%= shortages.length ? 'disabled' : '' %>>Ship Replacement</button>
+          </div>
+        </form>
+      <% } else if (rep.status === 'DISPATCHED' && canEdit) { %>
+        <form method="POST" action="/after-sales/replacements/<%= rep._id %>/delivered">
+          <div class="row g-3">
+            <div class="col-md-3">
+              <label class="form-label text-muted small fw-semibold">Delivered On</label>
+              <input type="date" name="deliveredAt" class="form-control" value="<%= todayInput %>" min="<%= toDateInput(rep.shippedAt) %>" max="<%= todayInput %>">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label text-muted small fw-semibold">Received By</label>
+              <input type="text" name="receivedBy" class="form-control" maxlength="100" placeholder="Receiver's name (optional)">
+            </div>
+            <div class="col-md-5">
+              <label class="form-label text-muted small fw-semibold">Remarks</label>
+              <input type="text" name="deliveryNotes" class="form-control" maxlength="500" placeholder="e.g. installed and working (optional)">
+            </div>
+          </div>
+          <div class="d-flex justify-content-end gap-2 mt-3">
+            <% if (canCancel) { %>
+              <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#cancelModal">Cancel Replacement</button>
+            <% } %>
+            <button type="submit" class="btn btn-sm btn-outline-success">Mark Delivered</button>
+          </div>
+        </form>
+      <% } else if (rep.status === 'DELIVERED') { %>
+        <div class="row g-3">
+          <div class="col-md-4">
+            <small class="text-muted d-block">Delivered On</small>
+            <div><%= formatDate(rep.deliveredAt) %></div>
+          </div>
+          <div class="col-md-4">
+            <small class="text-muted d-block">Received By</small>
+            <div><%= rep.receivedBy || '-' %></div>
+          </div>
+          <div class="col-md-4">
+            <small class="text-muted d-block">Remarks</small>
+            <div><%= rep.deliveryNotes || '-' %></div>
+          </div>
+        </div>
+      <% } else if (rep.status === 'CANCELLED') { %>
+        <div class="row g-3">
+          <div class="col-md-4">
+            <small class="text-muted d-block">Cancelled On</small>
+            <div><%= formatDate(rep.cancelledAt, true) %></div>
+          </div>
+          <div class="col-md-8">
+            <small class="text-muted d-block">Reason</small>
+            <div><%= rep.cancelReason || '-' %></div>
+          </div>
+        </div>
+        <% if (rep.shippedAt) { %><p class="small text-muted mt-3 mb-0">The shipped items were returned to stock.</p><% } %>
+      <% } else { %>
+        <p class="text-muted mb-0"><%= rep.status === 'REQUESTED' ? 'Not shipped yet.' : 'On the way to the customer.' %></p>
+      <% } %>
+    </div>
+  </div>
+
+  <% if (rep.collectBack) { %>
+    <!-- COLLECTION -->
+    <div class="card shadow-sm mb-4">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <h5 class="mb-0">Faulty Items Collected</h5>
+          <span class="badge <%= COLLECTION_STATUS_BADGES[rep.collectionStatus] %>"><%= COLLECTION_STATUS_LABELS[rep.collectionStatus] %></span>
+        </div>
+
+        <% const collectOpen = rep.collectionStatus === 'PENDING' && rep.status !== 'CANCELLED' && canEdit; %>
+        <% if (collectOpen) { %><form method="POST" action="/after-sales/replacements/<%= rep._id %>/collect"><% } %>
+        <div class="table-responsive <%= collectOpen ? 'mb-3' : '' %>">
+          <table class="table table-bordered table-sm align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Type</th>
+                <th>Item</th>
+                <th class="text-end">Qty</th>
+                <th <%- collectOpen ? 'style="width:150px"' : 'class="text-end"' %>>Good</th>
+                <th class="text-end" style="width:110px">Damaged</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% rep.collectItems.forEach(i => { %>
+                <tr>
+                  <td><%= ITEM_TYPE_LABELS[i.itemType] %></td>
+                  <td><%= itemLabel(i) %></td>
+                  <td class="text-end"><%= i.quantity %></td>
+                  <% if (collectOpen) { %>
+                    <td>
+                      <input type="number" class="form-control form-control-sm good-qty" name="good[<%= i._id %>]"
+                        min="0" max="<%= i.quantity %>" step="1" value="0" data-qty="<%= i.quantity %>" required>
+                    </td>
+                    <td class="text-end damaged-qty"><%= i.quantity %></td>
+                  <% } else { %>
+                    <td class="text-end"><%= collected ? i.goodQty : '-' %></td>
+                    <td class="text-end"><%= collected ? i.damagedQty : '-' %></td>
+                  <% } %>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        </div>
+
+        <% if (collectOpen) { %>
+            <div class="row g-3">
+              <div class="col-md-3">
+                <label class="form-label text-muted small fw-semibold">Received On</label>
+                <input type="date" name="collectedAt" class="form-control" value="<%= todayInput %>" min="<%= toDateInput(rep.replacementDate) %>" max="<%= todayInput %>">
+              </div>
+              <div class="col-md-9">
+                <label class="form-label text-muted small fw-semibold">Inspection Notes</label>
+                <input type="text" name="collectionNotes" class="form-control" maxlength="1000" placeholder="Condition of the collected items (optional)">
+              </div>
+            </div>
+            <div class="form-text mt-2">Good units go back into stock; damaged ones are only recorded.</div>
+            <div class="d-flex justify-content-end mt-3">
+              <button type="submit" class="btn btn-sm btn-outline-success">Receive Collected Items</button>
+            </div>
+          </form>
+        <% } else if (collected) { %>
+          <div class="row g-3 mt-1">
+            <div class="col-md-4">
+              <small class="text-muted d-block">Received On</small>
+              <div><%= formatDate(rep.collectedAt) %></div>
+            </div>
+            <div class="col-md-4">
+              <small class="text-muted d-block">Good / Damaged</small>
+              <div><%= collectGood %> good · <%= collectDamaged %> damaged</div>
+            </div>
+            <div class="col-md-4">
+              <small class="text-muted d-block">Inspection Notes</small>
+              <div><%= rep.collectionNotes || '-' %></div>
+            </div>
+          </div>
+        <% } else if (rep.status !== 'CANCELLED') { %>
+          <p class="small text-muted mt-3 mb-0">Waiting for the faulty item(s) to reach the warehouse.</p>
+        <% } %>
+      </div>
+    </div>
+  <% } %>
+
+  <!-- NOTES -->
+  <% if (rep.notes) { %>
+    <div class="card shadow-sm mb-4">
+      <div class="card-body">
+        <h5 class="mb-3">Notes</h5>
+        <div class="border rounded p-3 bg-light"><%= rep.notes %></div>
+      </div>
+    </div>
+  <% } %>
+
+  <!-- ACTIONS -->
+  <% if (rep.status === 'REQUESTED' && rep.collectionStatus !== 'RECEIVED' && canEdit) { %>
+    <div class="d-flex justify-content-end">
+      <a href="/after-sales/replacements/<%= rep._id %>/edit" class="btn btn-primary">Edit Replacement</a>
+    </div>
+  <% } %>
+
+</div>
+
+<% if (canCancel) { %>
+  <%
+    const effects = [];
+    if (rep.status === 'DISPATCHED') effects.push('the ' + rep.totalQty + ' shipped unit(s) go back into stock');
+    if (collected && collectGood) effects.push('the ' + collectGood + ' good collected unit(s) are taken back out of stock');
+  %>
+  <%- include('_cancelModal', {
+    fixedAction: '/after-sales/replacements/' + rep._id + '/cancel', fixedName: rep.replacementNo,
+    modalTitle: 'Cancel Replacement', what: 'replacement',
+    effect: effects.length ? effects.join(' and ').replace(/^t/, 'T') + '.' : 'Nothing has been shipped yet, so stock is not affected.'
+  }) %>
+<% } %>
+
+<script>
+  document.querySelectorAll('.good-qty').forEach(input => {
+    const update = () => {
+      const qty = parseInt(input.dataset.qty, 10) || 0;
+      const good = Math.min(Math.max(parseInt(input.value, 10) || 0, 0), qty);
+      input.closest('tr').querySelector('.damaged-qty').textContent = qty - good;
+    };
+    input.addEventListener('input', update);
+    update();
+  });
+</script>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

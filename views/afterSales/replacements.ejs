@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Replacements - Olive Chairs ERP</title>
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+  <%- include('_styles') %>
+</head>
+
+<body>
+<%- include('../partials/navbar', { user, activePage }) %>
+
+<%
+  const q = (key) => {
+    const value = Array.isArray(query[key]) ? query[key][0] : query[key];
+    return value === undefined || value === null ? '' : String(value);
+  };
+  const filterKeys = ['search', 'fromDate', 'toDate', 'channel', 'status', 'collection', 'sort'];
+  const buildQuery = (pageNum) => {
+    const params = new URLSearchParams({ page: pageNum, limit });
+    filterKeys.forEach(k => { if (q(k)) params.set(k, q(k)); });
+    return '?' + params.toString();
+  };
+  const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Kolkata' }) : '-';
+  const label = (i) => `${i.name}${i.colorName ? ' (' + i.colorName + ')' : ''} × ${i.quantity}`;
+  const canCreate = can('replacements', 'create');
+  const canEdit = can('replacements', 'edit');
+  const canCancel = can('replacements', 'delete');
+%>
+
+<div class="container py-5">
+
+  <!-- HEADER -->
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <h3>Replacements</h3>
+    <% if (canCreate) { %>
+      <a href="/after-sales/replacements/new" class="btn btn-outline-primary">+ New Replacement</a>
+    <% } %>
+  </div>
+
+  <% if (q('success')) { %>
+    <div class="alert alert-success alert-dismissible fade show">
+      <%= q('success') %>
+      <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+  <% } %>
+  <% if (q('error')) { %>
+    <div class="alert alert-danger alert-dismissible fade show">
+      <%= q('error') %>
+      <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+  <% } %>
+
+  <!-- FILTERS -->
+  <form class="mb-3" method="get" action="/after-sales/replacements">
+    <input type="hidden" name="limit" value="<%= limit %>">
+    <div class="row g-2">
+      <div class="col-12 col-md-3">
+        <input name="search" class="form-control form-control-sm" placeholder="Replacement no. / order / customer / AWB / item" value="<%= q('search') %>">
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="input-group input-group-sm">
+          <span class="input-group-text">From</span>
+          <input type="date" name="fromDate" class="form-control" value="<%= q('fromDate') %>">
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="input-group input-group-sm">
+          <span class="input-group-text">To</span>
+          <input type="date" name="toDate" class="form-control" value="<%= q('toDate') %>">
+        </div>
+      </div>
+      <div class="col-12 col-md-3">
+        <select name="channel" class="form-select form-select-sm">
+          <option value="">All Channels</option>
+          <% channels.forEach(ch => { %>
+            <option value="<%= ch %>" <%= q('channel') === ch ? 'selected' : '' %>><%= AS_CHANNEL_LABELS[ch] %></option>
+          <% }) %>
+        </select>
+      </div>
+    </div>
+
+    <div class="row g-2 mt-1">
+      <div class="col-6 col-md-2">
+        <select name="status" class="form-select form-select-sm">
+          <option value="">All Statuses</option>
+          <% statuses.forEach(s => { %>
+            <option value="<%= s %>" <%= q('status') === s ? 'selected' : '' %>><%= REPLACEMENT_STATUS_LABELS[s] %></option>
+          <% }) %>
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <select name="collection" class="form-select form-select-sm">
+          <option value="">Any Collection</option>
+          <% collectionStatuses.forEach(s => { %>
+            <option value="<%= s %>" <%= q('collection') === s ? 'selected' : '' %>>Collection: <%= COLLECTION_STATUS_LABELS[s] %></option>
+          <% }) %>
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <select name="sort" class="form-select form-select-sm">
+          <option value="newest" <%= (q('sort') || 'newest') === 'newest' ? 'selected' : '' %>>Newest First</option>
+          <option value="oldest" <%= q('sort') === 'oldest' ? 'selected' : '' %>>Oldest First</option>
+        </select>
+      </div>
+      <div class="col-12 col-md-6">
+        <div class="d-flex gap-2">
+          <button type="submit" class="btn btn-sm btn-primary flex-grow-1">Filter</button>
+          <button type="submit" class="btn btn-sm btn-danger flex-grow-1" formaction="/after-sales/replacements/export/pdf" formmethod="get">PDF</button>
+          <button type="submit" class="btn btn-sm btn-success flex-grow-1" formaction="/after-sales/replacements/export/excel" formmethod="get">Excel</button>
+          <button type="submit" class="btn btn-sm btn-secondary flex-grow-1" formaction="/after-sales/replacements/export/csv" formmethod="get">CSV</button>
+        </div>
+      </div>
+    </div>
+  </form>
+
+  <%- include('_perPage', { listUrl: '/after-sales/replacements', filterKeys, q, noun: 'replacement(s)' }) %>
+
+  <div class="card shadow-sm">
+    <div class="card-body">
+      <% if (replacements.length) { %>
+        <div class="table-responsive">
+          <table class="table table-sm table-hover align-middle">
+            <thead class="table-light">
+              <tr>
+                <th>Replacement</th>
+                <th>Ship To</th>
+                <th>Items Sent</th>
+                <th>Collect Back</th>
+                <th>Courier / Vehicle</th>
+                <th>Status</th>
+                <th class="text-end">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% replacements.forEach(r => { const st = r.shipTo || {}; %>
+                <tr>
+                  <td>
+                    <span class="badge channel-badge-<%= r.channel %> mb-1"><%= AS_CHANNEL_LABELS[r.channel] %></span>
+                    <div class="fw-semibold"><%= r.replacementNo %></div>
+                    <div class="small text-muted"><%= fmtDate(r.replacementDate) %> · <%= REPLACEMENT_REASONS[r.reason] || r.reason %></div>
+                    <div class="small"><%= r.partyLabel %></div>
+                  </td>
+                  <td>
+                    <div><%= st.name || '-' %></div>
+                    <div class="small text-muted"><%= [st.city, st.phone].filter(Boolean).join(' · ') %></div>
+                  </td>
+                  <td class="small">
+                    <div title="<%= r.items.map(label).join(', ') %>">
+                      <%= r.items[0] ? label(r.items[0]) : '-' %><%= r.items.length > 1 ? ' +' + (r.items.length - 1) + ' more' : '' %>
+                    </div>
+                    <div class="text-muted"><%= r.totalQty %> unit(s)</div>
+                  </td>
+                  <td class="small">
+                    <% if (r.collectBack) { %>
+                      <div title="<%= r.collectItems.map(label).join(', ') %>"><%= r.collectQty %> unit(s)</div>
+                      <span class="badge <%= COLLECTION_STATUS_BADGES[r.collectionStatus] %>"><%= COLLECTION_STATUS_LABELS[r.collectionStatus] %></span>
+                    <% } else { %>
+                      <span class="text-muted">No</span>
+                    <% } %>
+                  </td>
+                  <td class="small">
+                    <% if (r.courierName) { %><div><%= r.courierName %><%= r.trackingNo ? ' · ' + r.trackingNo : '' %></div><% } %>
+                    <% if (r.vehicleNumber || r.vehicleType) { %><div class="text-muted"><%= [r.vehicleType, r.vehicleNumber].filter(Boolean).join(' · ') %></div><% } %>
+                    <% if (!r.courierName && !r.vehicleNumber && !r.vehicleType) { %>-<% } %>
+                  </td>
+                  <td><span class="badge <%= REPLACEMENT_STATUS_BADGES[r.status] %>"><%= REPLACEMENT_STATUS_LABELS[r.status] %></span></td>
+                  <td class="text-end text-nowrap">
+                    <a href="/after-sales/replacements/<%= r._id %>" class="btn btn-sm btn-outline-info">View</a>
+
+                    <div class="dropdown d-inline-block">
+                      <button type="button" class="btn btn-sm btn-outline-success dropdown-toggle" data-bs-toggle="dropdown"
+                        data-bs-popper-config='{"strategy":"fixed"}'>Documents</button>
+                      <ul class="dropdown-menu dropdown-menu-end">
+                        <li><a class="dropdown-item" href="/after-sales/replacements/<%= r._id %>/challan" target="_blank">Delivery Challan</a></li>
+                        <li>
+                          <a class="dropdown-item <%= r.collectBack ? '' : 'disabled' %>" href="/after-sales/replacements/<%= r._id %>/collection-receipt" target="_blank">
+                            Collection Receipt<%= r.collectBack ? '' : ' (no pickup)' %>
+                          </a>
+                        </li>
+                      </ul>
+                    </div>
+
+                    <% if (canEdit) { const editable = r.status === 'REQUESTED' && r.collectionStatus !== 'RECEIVED'; %>
+                      <a href="/after-sales/replacements/<%= r._id %>/edit" class="btn btn-sm btn-outline-primary <%= editable ? '' : 'disabled' %>"
+                        title="<%= editable ? 'Edit Replacement' : 'Only replacements not yet shipped can be edited' %>">Edit</a>
+                    <% } %>
+
+                    <% if (canCancel) { const cancellable = r.status === 'REQUESTED' || r.status === 'DISPATCHED'; %>
+                      <button type="button" class="btn btn-sm btn-outline-danger" <%= cancellable ? '' : 'disabled' %>
+                        data-bs-toggle="modal" data-bs-target="#cancelModal" data-id="<%= r._id %>" data-name="<%= r.replacementNo %>"
+                        title="<%= cancellable ? 'Cancel Replacement' : 'Delivered or cancelled replacements cannot be cancelled' %>">Cancel</button>
+                    <% } %>
+                  </td>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        </div>
+
+        <%- include('_pagination', { buildQuery }) %>
+      <% } else { %>
+        <p class="text-muted text-center mb-0 py-3">No replacements found<%= filterKeys.some(k => q(k) && k !== 'sort') ? ' for the selected filters' : '' %>.</p>
+      <% } %>
+    </div>
+  </div>
+
+</div>
+
+<% if (canCancel) { %>
+  <%- include('_cancelModal', {
+    fromList: true, actionBase: '/after-sales/replacements', modalTitle: 'Cancel Replacement', what: 'replacement',
+    effect: 'Shipped items go back into stock, and any good collected units are taken back out of stock.'
+  }) %>
+<% } %>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

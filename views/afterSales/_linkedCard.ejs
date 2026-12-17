@@ -1,0 +1,85 @@
+<!-- RETURNS & REPLACEMENTS for an order / lead (expects afterSales { returns, replacements, labels }, newQuery, allowNew, disabledTitle) -->
+<%
+  const asL = afterSales.labels;
+  const showReturns = can('returns', 'view');
+  const showReplacements = can('replacements', 'view');
+  const asDate = (d) => d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Kolkata' }) : '-';
+  const asItems = (lines) => (lines || []).map(i => `${i.name}${i.colorName ? ' (' + i.colorName + ')' : ''} × ${i.quantity}`).join(', ');
+  const asRows = [
+    ...(showReturns ? afterSales.returns.map(r => ({
+      type: 'Return', id: r._id, no: r.returnNo, date: r.returnDate, items: asItems(r.items),
+      extra: r.creditNote && r.creditNote.number ? 'CN ' + r.creditNote.number + (r.creditNote.status === 'CANCELLED' ? ' (cancelled)' : '') : '',
+      status: asL.RETURN_STATUS_LABELS[r.status], badge: asL.RETURN_STATUS_BADGES[r.status],
+      base: '/after-sales/returns/' + r._id,
+      docs: [['Return Receipt', 'receipt', true], ['Credit Note', 'credit-note', !!(r.creditNote && r.creditNote.number)]]
+    })) : []),
+    ...(showReplacements ? afterSales.replacements.map(r => ({
+      type: 'Replacement', id: r._id, no: r.replacementNo, date: r.replacementDate, items: asItems(r.items),
+      extra: r.collectBack ? 'Collect back: ' + asL.COLLECTION_STATUS_LABELS[r.collectionStatus] : '',
+      status: asL.REPLACEMENT_STATUS_LABELS[r.status], badge: asL.REPLACEMENT_STATUS_BADGES[r.status],
+      base: '/after-sales/replacements/' + r._id,
+      docs: [['Delivery Challan', 'challan', true], ['Collection Receipt', 'collection-receipt', !!r.collectBack]]
+    })) : [])
+  ].sort((a, b) => new Date(b.date) - new Date(a.date));
+%>
+<% if (showReturns || showReplacements) { %>
+  <div class="card shadow-sm mb-4">
+    <div class="card-body">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h5 class="mb-0">Returns &amp; Replacements</h5>
+        <div class="d-flex gap-2">
+          <% if (can('returns', 'create')) { %>
+            <a href="/after-sales/returns/new?<%= newQuery %>" class="btn btn-sm btn-outline-primary <%= allowNew ? '' : 'disabled' %>" title="<%= allowNew ? 'Record goods coming back' : disabledTitle %>">+ New Return</a>
+          <% } %>
+          <% if (can('replacements', 'create')) { %>
+            <a href="/after-sales/replacements/new?<%= newQuery %>" class="btn btn-sm btn-outline-primary <%= allowNew ? '' : 'disabled' %>" title="<%= allowNew ? 'Send a replacement' : disabledTitle %>">+ New Replacement</a>
+          <% } %>
+        </div>
+      </div>
+      <% if (asRows.length) { %>
+        <div class="table-responsive">
+          <table class="table table-bordered table-sm align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Type</th>
+                <th>Number</th>
+                <th>Date</th>
+                <th>Items</th>
+                <th>Status</th>
+                <th class="text-end">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% asRows.forEach(r => { %>
+                <tr>
+                  <td><%= r.type %></td>
+                  <td class="fw-semibold"><%= r.no %></td>
+                  <td><%= asDate(r.date) %></td>
+                  <td class="small">
+                    <%= r.items %>
+                    <% if (r.extra) { %><div class="text-muted"><%= r.extra %></div><% } %>
+                  </td>
+                  <td><span class="badge <%= r.badge %>"><%= r.status %></span></td>
+                  <td class="text-end text-nowrap">
+                    <a href="<%= r.base %>" class="btn btn-sm btn-outline-info">View</a>
+                    <div class="dropdown d-inline-block">
+                      <button type="button" class="btn btn-sm btn-outline-success dropdown-toggle" data-bs-toggle="dropdown"
+                        data-bs-popper-config='{"strategy":"fixed"}'>Documents</button>
+                      <ul class="dropdown-menu dropdown-menu-end">
+                        <% r.docs.forEach(([label, path, enabled]) => { %>
+                          <li><a class="dropdown-item <%= enabled ? '' : 'disabled' %>" href="<%= r.base %>/<%= path %>" target="_blank"><%= label %></a></li>
+                        <% }) %>
+                      </ul>
+                    </div>
+                  </td>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        </div>
+      <% } else { %>
+        <p class="text-muted mb-0">No returns or replacements yet.</p>
+      <% } %>
+    </div>
+  </div>
+<% } %>

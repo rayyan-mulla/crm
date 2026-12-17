@@ -1,7 +1,7 @@
-// PI / Tax Invoice numbers. GST and non-GST documents use separate monthly series so GST filing
+// PI / Tax Invoice / Credit Note numbers. GST and non-GST documents use separate monthly series so GST filing
 // sees an unbroken GST sequence:
-//   GST:     PI-12-2026-001      INV-12-2026-001
-//   Non-GST: PI-NG-12-2026-001   INV-NG-12-2026-001
+//   GST:     PI-12-2026-001      INV-12-2026-001      CN-12-2026-001
+//   Non-GST: PI-NG-12-2026-001   INV-NG-12-2026-001   CN-NG-12-2026-001
 
 const escapeRegex = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -18,7 +18,9 @@ async function nextDocumentNumber(Model, field, base, gstEnabled, { date = new D
   const prefix = seriesPrefix(base, gstEnabled, date);
   const docs = await Model.find({ [field]: { $regex: `^${escapeRegex(prefix)}\\d+$` } })
     .select(field).session(session).lean();
-  const last = docs.reduce((max, d) => Math.max(max, parseInt(String(d[field]).slice(prefix.length), 10) || 0), 0);
+  // field may be a nested path, e.g. 'creditNote.number'
+  const valueOf = (d) => field.split('.').reduce((obj, key) => (obj == null ? obj : obj[key]), d);
+  const last = docs.reduce((max, d) => Math.max(max, parseInt(String(valueOf(d)).slice(prefix.length), 10) || 0), 0);
   return `${prefix}${String(last + 1).padStart(3, '0')}`;
 }
 

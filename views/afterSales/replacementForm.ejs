@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title><%= mode === 'edit' ? 'Edit Replacement' : 'New Replacement' %> - Olive Chairs ERP</title>
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+  <%- include('_styles') %>
+</head>
+
+<body>
+<%- include('../partials/navbar', { user, activePage }) %>
+
+<%
+  const isEdit = mode === 'edit';
+  const val = (v) => (v === undefined || v === null) ? '' : v;
+  const ship = rep.shipTo || {};
+  const safeJson = (data) => JSON.stringify(data).replace(/</g, '\\u003c');
+  const rowData = (lines) => (lines || []).map(l => ({
+    itemType: l.itemType, item: l.item ? String(l.item) : '', colorId: l.colorId ? String(l.colorId) : '', quantity: l.quantity
+  }));
+%>
+
+<div class="container py-5">
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <h3 class="mb-0"><%= isEdit ? 'Edit Replacement ' + rep.replacementNo : 'New Replacement' %></h3>
+  </div>
+
+  <% if (error) { %>
+    <div class="alert alert-danger alert-dismissible fade show">
+      <%= error %>
+      <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+  <% } %>
+
+  <% if (!party) { %>
+    <%- include('_partyPicker', {
+      formUrl: '/after-sales/replacements/new',
+      pickerHelp: 'Shows marketplace orders that have shipped (Shipped / Delivered / Returned) and B2B leads that are "Deal Done" or invoiced.'
+    }) %>
+  <% } else { %>
+
+  <form method="POST" action="<%= isEdit ? '/after-sales/replacements/' + rep._id + '/edit' : '/after-sales/replacements' %>" id="replacementForm">
+    <input type="hidden" name="<%= party.kind === 'ORDER' ? 'order' : 'lead' %>" value="<%= party.id %>">
+
+    <%- include('_linkedParty', { party, changeUrl: isEdit ? null : '/after-sales/replacements/new' }) %>
+
+    <!-- DETAILS -->
+    <div class="card shadow-sm p-3 mb-4">
+      <div class="card-header bg-white border-0">
+        <h5 class="mb-0">Replacement Details</h5>
+      </div>
+      <div class="card-body">
+        <div class="row g-3">
+          <div class="col-md-3">
+            <label class="form-label text-muted small fw-semibold">Replacement Date</label>
+            <input type="date" name="replacementDate" class="form-control" required value="<%= toDateInput(rep.replacementDate) %>">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label text-muted small fw-semibold">Reason</label>
+            <select name="reason" class="form-select" required>
+              <option value="">Select Reason</option>
+              <% Object.keys(REPLACEMENT_REASONS).forEach(r => { %>
+                <option value="<%= r %>" <%= rep.reason === r ? 'selected' : '' %>><%= REPLACEMENT_REASONS[r] %></option>
+              <% }) %>
+            </select>
+          </div>
+          <div class="col-md-5">
+            <label class="form-label text-muted small fw-semibold">Original Invoice</label>
+            <select name="invoiceNo" class="form-select">
+              <option value="">Not linked to an invoice</option>
+              <% invoiceOptions.forEach(no => { %>
+                <option value="<%= no %>" <%= rep.invoiceNo === no ? 'selected' : '' %>><%= no %></option>
+              <% }) %>
+            </select>
+            <div class="form-text">For reference on the delivery challan. Replacements are free of charge.</div>
+          </div>
+          <div class="col-12">
+            <label class="form-label text-muted small fw-semibold">Reason Details</label>
+            <input type="text" name="reasonDetails" class="form-control" maxlength="500" value="<%= val(rep.reasonDetails) %>"
+              placeholder="What's faulty, customer's complaint (optional)">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ITEMS TO SEND -->
+    <div class="card shadow-sm p-3 mb-4">
+      <div class="card-header bg-white border-0 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h5 class="mb-0">Items to Send</h5>
+        <div class="d-flex gap-2">
+          <% if (soldItems.length) { %>
+            <select class="form-select form-select-sm sold-picker" data-target="sendRows" style="width:auto">
+              <option value="">Add a sold item…</option>
+              <% soldItems.forEach((s, idx) => { %><option value="<%= idx %>"><%= s.label %></option><% }) %>
+            </select>
+          <% } %>
+          <button type="button" class="btn btn-outline-primary btn-sm add-row" data-target="sendRows">+ Add Item</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div id="sendRows" data-prefix="items" data-stock="1"></div>
+        <p class="text-muted small mb-0 empty-note">No items yet. Add the chair, spare part or sub-assembly to send.</p>
+        <div class="form-text mt-2">Stock is deducted when the replacement is shipped. Chairs are sent from unpacked stock.</div>
+      </div>
+    </div>
+
+    <!-- COLLECT BACK -->
+    <div class="card shadow-sm p-3 mb-4">
+      <div class="card-header bg-white border-0 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div class="form-check mb-0">
+          <input class="form-check-input" type="checkbox" id="collectBack" name="collectBack" value="1" <%= rep.collectBack ? 'checked' : '' %>>
+          <label class="form-check-label h5 mb-0" for="collectBack">Collect the Faulty Item Back</label>
+        </div>
+        <div class="d-flex gap-2 collect-only">
+          <% if (soldItems.length) { %>
+            <select class="form-select form-select-sm sold-picker" data-target="collectRows" style="width:auto">
+              <option value="">Add a sold item…</option>
+              <% soldItems.forEach((s, idx) => { %><option value="<%= idx %>"><%= s.label %></option><% }) %>
+            </select>
+          <% } %>
+          <button type="button" class="btn btn-outline-primary btn-sm add-row" data-target="collectRows">+ Add Item</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="collect-only">
+          <div id="collectRows" data-prefix="collectItems" data-stock="0"></div>
+          <p class="text-muted small mb-0 empty-note">No items yet. Add the faulty item(s) to pick up from the customer.</p>
+        </div>
+        <p class="text-muted small mb-0 collect-off">Tick if the customer hands back the faulty chair or part. It's inspected when it reaches the warehouse.</p>
+      </div>
+    </div>
+
+    <!-- SHIP TO -->
+    <div class="card shadow-sm p-3 mb-4">
+      <div class="card-header bg-white border-0">
+        <h5 class="mb-0">Ship To</h5>
+      </div>
+      <div class="card-body">
+        <div class="row g-3">
+          <div class="col-md-4">
+            <label class="form-label text-muted small fw-semibold">Name</label>
+            <input type="text" name="shipTo[name]" class="form-control" maxlength="300" required value="<%= val(ship.name) %>">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label text-muted small fw-semibold">Phone</label>
+            <input type="text" name="shipTo[phone]" class="form-control" maxlength="30" value="<%= val(ship.phone) %>">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label text-muted small fw-semibold">Pincode</label>
+            <input type="text" name="shipTo[pincode]" class="form-control" maxlength="10" value="<%= val(ship.pincode) %>">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label text-muted small fw-semibold">Address</label>
+            <input type="text" name="shipTo[address]" class="form-control" maxlength="300" value="<%= val(ship.address) %>">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label text-muted small fw-semibold">City</label>
+            <input type="text" name="shipTo[city]" class="form-control" maxlength="100" value="<%= val(ship.city) %>">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label text-muted small fw-semibold">State</label>
+            <input type="text" name="shipTo[state]" class="form-control" maxlength="100" value="<%= val(ship.state) %>">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- NOTES -->
+    <div class="card shadow-sm p-3 mb-4">
+      <div class="card-body">
+        <label class="form-label fw-semibold">Notes</label>
+        <textarea name="notes" class="form-control" rows="2" maxlength="2000" placeholder="Internal remarks (optional)"><%= val(rep.notes) %></textarea>
+      </div>
+    </div>
+
+    <div class="text-end mt-4">
+      <a href="<%= isEdit ? '/after-sales/replacements/' + rep._id : party.href %>" class="btn btn-secondary me-2">Cancel</a>
+      <button class="btn btn-primary"><%= isEdit ? 'Save Changes' : 'Create Replacement' %></button>
+    </div>
+  </form>
+  <% } %>
+</div>
+
+<% if (party) { %>
+<script>
+  (function () {
+    const catalogue = <%- safeJson(catalogue) %>;
+    const soldItems = <%- safeJson(soldItems) %>;
+    const initial = { sendRows: <%- safeJson(rowData(rep.items)) %>, collectRows: <%- safeJson(rowData(rep.collectItems)) %> };
+    const TYPE_LABELS = { Chair: 'Product', SparePart: 'Spare Part', SubAssembly: 'Sub Assembly' };
+
+    function el(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    }
+    function option(value, label, selected) {
+      const o = el('option', '', label);
+      o.value = value;
+      if (selected) o.selected = true;
+      return o;
+    }
+    function field(colClass, label, control) {
+      const col = el('div', colClass);
+      const lab = el('label', 'form-label text-muted small', label);
+      col.appendChild(lab);
+      col.appendChild(control);
+      return { col, lab };
+    }
+
+    function addRow(containerId, preset = {}) {
+      const container = document.getElementById(containerId);
+      const withStock = container.dataset.stock === '1';
+      const row = el('div', 'item-card border rounded p-3 mb-3 item-row');
+      const grid = el('div', 'row g-2 align-items-end');
+
+      const typeSel = el('select', 'form-select');
+      typeSel.dataset.field = 'itemType';
+      Object.keys(TYPE_LABELS).forEach(t => typeSel.appendChild(option(t, TYPE_LABELS[t], (preset.itemType || 'Chair') === t)));
+      const itemSel = el('select', 'form-select');
+      itemSel.dataset.field = 'item';
+      itemSel.required = true;
+      const colorSel = el('select', 'form-select');
+      colorSel.dataset.field = 'colorId';
+      const qty = el('input', 'form-control');
+      qty.type = 'number'; qty.min = '1'; qty.step = '1'; qty.required = true;
+      qty.dataset.field = 'quantity';
+      qty.value = preset.quantity || 1;
+      const remove = el('button', 'btn btn-outline-danger', '✕');
+      remove.type = 'button';
+
+      const typeCol = field('col-md-2', 'Type', typeSel);
+      const itemCol = field('col-md-4', 'Item', itemSel);
+      const colorCol = field('col-md-3', 'Colour', colorSel);
+      const qtyCol = field('col-md-2', 'Qty', qty);
+      const hint = el('span', 'ms-1 small');
+      qtyCol.lab.appendChild(hint);
+      const removeCol = el('div', 'col-md-1 text-end');
+      removeCol.appendChild(remove);
+      [typeCol.col, itemCol.col, colorCol.col, qtyCol.col, removeCol].forEach(c => grid.appendChild(c));
+      row.appendChild(grid);
+
+      function fillItems(selected) {
+        itemSel.textContent = '';
+        itemSel.appendChild(option('', 'Select ' + TYPE_LABELS[typeSel.value], !selected));
+        (catalogue[typeSel.value] || []).forEach(i => itemSel.appendChild(option(i._id, i.name, i._id === selected)));
+      }
+      function fillColors(selected) {
+        colorSel.textContent = '';
+        const isChair = typeSel.value === 'Chair';
+        colorSel.disabled = !isChair;
+        colorSel.required = isChair;
+        if (!isChair) { colorSel.appendChild(option('', 'Not applicable', true)); return; }
+        colorSel.appendChild(option('', 'Select Colour', !selected));
+        const product = (catalogue.Chair || []).find(p => p._id === itemSel.value);
+        (product ? product.colors : []).forEach(c => colorSel.appendChild(option(c._id, c.name, c._id === selected)));
+      }
+      function available() {
+        if (typeSel.value === 'Chair') {
+          const product = (catalogue.Chair || []).find(p => p._id === itemSel.value);
+          const color = product && product.colors.find(c => c._id === colorSel.value);
+          return color ? color.available : null;
+        }
+        const it = (catalogue[typeSel.value] || []).find(i => i._id === itemSel.value);
+        return it ? it.available : null;
+      }
+      function updateHint() {
+        if (!withStock) { hint.textContent = ''; return; }
+        const avail = available();
+        if (avail === null) { hint.textContent = ''; return; }
+        const need = parseInt(qty.value, 10) || 0;
+        hint.textContent = '(' + avail + (typeSel.value === 'Chair' ? ' unpacked' : ' in stock') + ')';
+        hint.className = 'ms-1 small ' + (need > avail ? 'text-danger fw-semibold' : 'text-success');
+      }
+
+      typeSel.addEventListener('change', () => { fillItems(''); fillColors(''); updateHint(); });
+      itemSel.addEventListener('change', () => { fillColors(''); updateHint(); });
+      colorSel.addEventListener('change', updateHint);
+      qty.addEventListener('input', updateHint);
+      remove.addEventListener('click', () => { row.remove(); refreshEmpty(); });
+
+      fillItems(preset.item || '');
+      fillColors(preset.colorId || '');
+      updateHint();
+      container.appendChild(row);
+      refreshEmpty();
+    }
+
+    function refreshEmpty() {
+      ['sendRows', 'collectRows'].forEach(id => {
+        const container = document.getElementById(id);
+        const note = container.parentElement.querySelector('.empty-note');
+        if (note) note.classList.toggle('d-none', container.children.length > 0);
+      });
+    }
+
+    document.querySelectorAll('.add-row').forEach(btn => btn.addEventListener('click', () => addRow(btn.dataset.target)));
+    document.querySelectorAll('.sold-picker').forEach(sel => sel.addEventListener('change', () => {
+      const s = soldItems[sel.value];
+      if (s) {
+        // Replace untouched blank rows instead of leaving them above the picked item
+        document.querySelectorAll(`#${sel.dataset.target} .item-row`).forEach(row => {
+          if (!row.querySelector('[data-field="item"]').value) row.remove();
+        });
+        addRow(sel.dataset.target, { itemType: s.itemType, item: s.item, colorId: s.colorId, quantity: 1 });
+      }
+      sel.value = '';
+    }));
+
+    // Collect section only applies when the switch is on
+    const collectBack = document.getElementById('collectBack');
+    function syncCollect() {
+      document.querySelectorAll('.collect-only').forEach(n => n.classList.toggle('d-none', !collectBack.checked));
+      document.querySelectorAll('.collect-off').forEach(n => n.classList.toggle('d-none', collectBack.checked));
+      document.querySelectorAll('#collectRows [data-field]').forEach(i => { i.disabled = !collectBack.checked || (i.dataset.field === 'colorId' && i.closest('.item-row').querySelector('[data-field="itemType"]').value !== 'Chair'); });
+      if (collectBack.checked && !document.getElementById('collectRows').children.length && initial.collectRows.length === 0) addRow('collectRows');
+    }
+    collectBack.addEventListener('change', syncCollect);
+
+    initial.sendRows.forEach(r => addRow('sendRows', r));
+    if (!initial.sendRows.length) addRow('sendRows');
+    initial.collectRows.forEach(r => addRow('collectRows', r));
+    syncCollect();
+
+    // Name the row fields in order just before submit: items[0][item], collectItems[0][item], ...
+    document.getElementById('replacementForm').addEventListener('submit', () => {
+      ['sendRows', 'collectRows'].forEach(id => {
+        const container = document.getElementById(id);
+        [...container.querySelectorAll('.item-row')].forEach((row, idx) => {
+          row.querySelectorAll('[data-field]').forEach(input => { input.name = `${container.dataset.prefix}[${idx}][${input.dataset.field}]`; });
+        });
+      });
+    });
+  })();
+</script>
+<% } %>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

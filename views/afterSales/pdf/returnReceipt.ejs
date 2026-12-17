@@ -1,0 +1,146 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title><%= ret.returnNo %> - Return Receipt</title>
+  <%- include('../../warehouse/pdf/_styles') %>
+</head>
+<body>
+<%
+  const c = ret.customer || {};
+  const inspected = !!ret.receivedAt;
+  const money = (v) => '₹' + Number(v || 0).toFixed(2);
+  const good = ret.items.reduce((s, i) => s + (i.goodQty || 0), 0);
+  const damaged = ret.items.reduce((s, i) => s + (i.damagedQty || 0), 0);
+  const cn = ret.creditNote && ret.creditNote.number ? ret.creditNote : null;
+%>
+
+<% if (ret.status === 'CANCELLED') { %>
+  <div class="cancelled">CANCELLED on <%= fmtDate(ret.cancelledAt) %><%= ret.cancelReason ? ' — ' + ret.cancelReason : '' %></div>
+<% } %>
+
+<table class="section">
+  <tr>
+    <td width="50%" class="compact-text">
+      <span class="sub-heading">Received By</span>
+      <%- include('../../warehouse/pdf/_company') %>
+    </td>
+    <td width="50%" class="compact-text">
+      <strong>Return No:</strong> <%= ret.returnNo %><br />
+      <strong>Return Date:</strong> <%= fmtDate(ret.returnDate) %><br />
+      <strong>Channel:</strong> <%= AS_CHANNEL_LABELS[ret.channel] %><br />
+      <strong><%= ret.kind === 'ORDER' ? 'Order' : 'Lead' %>:</strong> <%= ret.partyLabel %><br />
+      <strong>Invoice No:</strong> <%= ret.invoiceNo || '-' %><br />
+      <strong>Status:</strong> <%= RETURN_STATUS_LABELS[ret.status] %>
+    </td>
+  </tr>
+</table>
+
+<table class="section">
+  <tr>
+    <td width="50%" class="compact-text">
+      <span class="sub-heading">Returned By (Customer)</span>
+      <strong><%= c.name || '-' %></strong><br />
+      <% if (c.address) { %><%= c.address %><br /><% } %>
+      <% if (c.city || c.state || c.pincode) { %><%= [c.city, c.state].filter(Boolean).join(', ') %><%= c.pincode ? ' - ' + c.pincode : '' %><br /><% } %>
+      <strong>Phone:</strong> <%= c.phone || '-' %>
+    </td>
+    <td width="50%" class="compact-text">
+      <span class="sub-heading">Return Details</span>
+      <strong>Reason:</strong> <%= RETURN_REASONS[ret.reason] || ret.reason %><br />
+      <% if (ret.reasonDetails) { %><strong>Details:</strong> <%= ret.reasonDetails %><br /><% } %>
+      <strong>Pickup:</strong> <%= [ret.courierName, ret.trackingNo].filter(Boolean).join(' · ') || '-' %><br />
+      <strong>Received On:</strong> <%= inspected ? fmtDate(ret.receivedAt) : 'Pending' %>
+    </td>
+  </tr>
+</table>
+
+<table class="section">
+  <thead>
+    <tr>
+      <th width="5%">#</th>
+      <th>Item</th>
+      <th width="16%">Colour</th>
+      <th width="12%">HSN</th>
+      <th width="10%" class="text-right">Returned</th>
+      <th width="9%" class="text-right">Good</th>
+      <th width="10%" class="text-right">Damaged</th>
+    </tr>
+  </thead>
+  <tbody>
+    <% ret.items.forEach((i, idx) => { %>
+      <tr>
+        <td class="text-center"><%= idx + 1 %></td>
+        <td><%= i.name %><%= i.itemType !== 'Chair' ? ' (' + ITEM_TYPE_LABELS[i.itemType] + ')' : '' %></td>
+        <td><%= i.colorName || '-' %></td>
+        <td><%= i.hsnCode || '-' %></td>
+        <td class="text-right text-bold"><%= i.quantity %></td>
+        <td class="text-right"><%= inspected ? i.goodQty : '-' %></td>
+        <td class="text-right"><%= inspected ? i.damagedQty : '-' %></td>
+      </tr>
+    <% }) %>
+  </tbody>
+  <tfoot>
+    <tr>
+      <th colspan="4" class="text-right">Total</th>
+      <th class="text-right"><%= ret.totalQty %></th>
+      <th class="text-right"><%= inspected ? good : '-' %></th>
+      <th class="text-right"><%= inspected ? damaged : '-' %></th>
+    </tr>
+  </tfoot>
+</table>
+
+<% if (inspected || cn || (ret.refund && ret.refund.mode)) { %>
+  <table class="section">
+    <tr>
+      <td width="50%" class="compact-text">
+        <span class="sub-heading">Inspection</span>
+        <% if (inspected) { %>
+          <%= good %> unit(s) accepted in good condition, <%= damaged %> damaged.<br />
+          <% if (ret.inspectionNotes) { %><strong>Notes:</strong> <%= ret.inspectionNotes %><% } %>
+        <% } else { %>
+          Pending — goods not yet received at the warehouse.
+        <% } %>
+      </td>
+      <td width="50%" class="compact-text">
+        <span class="sub-heading">Credit &amp; Refund</span>
+        <% if (cn) { %>
+          <strong>Credit Note:</strong> <%= cn.number %> dated <%= fmtDate(cn.date) %> for <%= money(cn.grandTotal) %><%= cn.status === 'CANCELLED' ? ' (cancelled)' : '' %><br />
+        <% } %>
+        <% if (ret.refund && ret.refund.mode) { %>
+          <strong>Refund:</strong> <%= ret.refund.mode === 'NO_REFUND' ? 'No refund' : money(ret.refund.amount) + ' (' + REFUND_MODE_LABELS[ret.refund.mode] + ')' %>
+          on <%= fmtDate(ret.refund.date) %><%= ret.refund.reference ? ' (Ref: ' + ret.refund.reference + ')' : '' %>
+        <% } else if (!cn) { %>
+          Refund not recorded yet.
+        <% } %>
+      </td>
+    </tr>
+  </table>
+<% } %>
+
+<% if (ret.notes) { %>
+  <table class="section">
+    <tr><td class="compact-text"><strong>Notes:</strong> <%= ret.notes %></td></tr>
+  </table>
+<% } %>
+
+<table class="section">
+  <tr>
+    <td colspan="2" class="compact-text" style="font-size: 10px">
+      Acknowledgement of goods returned by the customer. This is not a tax document<%= cn ? '; the GST credit is given by credit note ' + cn.number : '' %>.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" class="sign-box">
+      <img src="<%= signBase64 %>" class="signature" alt="Signature" /><br />
+      <strong>For Marziya Innovations Pvt. Ltd.</strong>
+    </td>
+    <td width="50%" class="sign-box">
+      <strong>Customer / Courier Signature</strong><br />
+      <span class="muted">Name &amp; Date</span>
+    </td>
+  </tr>
+</table>
+
+</body>
+</html>

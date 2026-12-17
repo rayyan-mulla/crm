@@ -52,6 +52,19 @@ const MODULE_GROUPS = [
     ]
   },
   {
+    label: 'After-Sales',
+    modules: [
+      {
+        key: 'returns', label: 'Returns', actions: CRUD,
+        hint: ['Edit = includes receiving the goods and recording the refund', 'Delete = cancel a return']
+      },
+      {
+        key: 'replacements', label: 'Replacements', actions: CRUD,
+        hint: ['Edit = includes shipping, delivery and collecting the faulty item', 'Delete = cancel a replacement']
+      }
+    ]
+  },
+  {
     label: 'Purchasing',
     modules: [
       { key: 'vendors', label: 'Vendors', actions: CRUD },
@@ -68,7 +81,8 @@ const allowedActions = (m) => [...m.actions, ...Object.keys(m.extras || {})];
 // Pages a user lands on after login, in order of preference
 const LANDING_PAGES = [
   ['dashboard', '/'], ['leads', '/leads'], ['orders', '/orders'], ['dispatches', '/warehouse/dispatches'],
-  ['packing', '/warehouse/packing'], ['productions', '/production/productions'], ['products', '/production/products'],
+  ['packing', '/warehouse/packing'], ['returns', '/after-sales/returns'], ['replacements', '/after-sales/replacements'],
+  ['productions', '/production/productions'], ['products', '/production/products'],
   ['purchaseOrders', '/purchasing/purchase-orders'], ['vendors', '/purchasing/vendors'], ['vendorPayments', '/purchasing/vendor-payments'],
   ['spareParts', '/raw-materials/spare-parts'], ['sparePartCategories', '/raw-materials/spare-part-categories'],
   ['productCategories', '/production/product-categories'], ['subAssemblies', '/production/sub-assemblies'], ['reports', '/reports']
